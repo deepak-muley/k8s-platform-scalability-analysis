@@ -13,8 +13,8 @@ Interactive summary canvas (open beside chat in Cursor):
 
 ## One 2,000-node cluster: switches and IP
 
-Reference fabric for 2,000 bare-metal servers, and the same node count as VMs (AHV, KVM, or EC2) with Cilium:  
-[`docs/k8s-platform-comparison/16-networking-2000-node-cluster.md`](docs/k8s-platform-comparison/16-networking-2000-node-cluster.md)
+VLAN, VXLAN, leaf-spine, and BGP, then the reference fabric for 2,000 bare-metal servers, and the same node count as VMs (AHV, KVM, or EC2) with Cilium:  
+[`docs/k8s-platform-comparison/networking/README.md`](docs/k8s-platform-comparison/networking/README.md)
 
 Picture view of that design:  
 [`networking-2000-node-cluster.canvas.tsx`](/Users/deepak/.cursor/projects/Users-deepak-go-src-github-com-deepak-muley-scalability-analysis/canvases/networking-2000-node-cluster.canvas.tsx)

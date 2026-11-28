@@ -1,6 +1,6 @@
 # Glossary
 
-Plain definitions for terms used in this pack. Each entry is a definition you can read on its own. The [2,000-node network design](16-networking-2000-node-cluster.md) uses the physical and IP terms. The comparison docs use the platform terms.
+Plain definitions for terms used in this pack. Each entry is a definition you can read on its own. Longer accounts of VLAN, VXLAN, leaf-spine, and BGP are in [Data center networking concepts](networking/01-data-center-concepts.md). The rack counts and address plan are in the [bare-metal design](networking/02-bare-metal-2000-nodes.md). The comparison docs use the platform terms.
 
 ---
 
@@ -18,7 +18,7 @@ A **1U server** is one complete computer whose case occupies one of those slots.
 
 ### What is inside a 1U server
 
-A 1U server in the [network design](16-networking-2000-node-cluster.md) is one physical machine and one Kubernetes node. It is purchased as a whole server. You do not fill an empty slot with separate parts on install day.
+A 1U server in the [network design](networking/02-bare-metal-2000-nodes.md) is one physical machine and one Kubernetes node. It is purchased as a whole server. You do not fill an empty slot with separate parts on install day.
 
 A typical general-purpose unit contains:
 
@@ -67,6 +67,8 @@ A **Clos** is this shape of network: a leaf stage and a spine stage, with every 
 
 A **border** switch (or border leaf) is the pair that connects this Clos to the rest of the building: the firewall and the campus routers. Application servers do not plug into the border.
 
+How this shape grows, and why it is used instead of one core switch, is in [Leaf-spine](networking/01-data-center-concepts.md#leaf-spine).
+
 ### OOB (out of band)
 
 **Out of band** means a management network that is separate from the network that carries application traffic. It has its own switches and its own IP addresses.
@@ -86,7 +88,7 @@ You use it to do the jobs that have to work before the operating system does:
 - Mount an install image and load the operating system.
 - Read health sensors and update firmware.
 
-The 1 GbE port labeled for management on the back of the server is this controller's port. In the [network design](16-networking-2000-node-cluster.md#what-a-bmc-is) that cable goes to the out-of-band switch, not to the leaf switches that carry pod traffic. If the data network is broken, the BMC is still reachable.
+The 1 GbE port labeled for management on the back of the server is this controller's port. In the [bare-metal design](networking/02-bare-metal-2000-nodes.md#out-of-band-network-oob) that cable goes to the out-of-band switch, not to the leaf switches that carry pod traffic. If the data network is broken, the BMC is still reachable. The longer account is in [What a BMC is](networking/01-data-center-concepts.md#what-a-bmc-is).
 
 Vendors sell the same function under their own names. Dell calls it **iDRAC**, HPE calls it **iLO**, Lenovo calls it **XClarity Controller**, and Cisco calls it **CIMC**. In this pack those names all mean the BMC.
 
@@ -122,7 +124,7 @@ Radix, in this pack, means how many ports a switch has. Adding a faster port doe
 
 A **VLAN** is a virtual LAN. It is a way to split one physical Ethernet network into separate layer-2 networks.
 
-**L2** means layer 2, Ethernet switching. Devices in one layer-2 network share a **broadcast domain**: a broadcast or an address-resolution request from one of them is seen by the others. Putting 2,000 servers in one VLAN makes those broadcasts a problem for the whole cluster. The network design keeps that domain inside one rack, and prefers routing instead of a shared VLAN.
+**L2** means layer 2, Ethernet switching. Devices in one layer-2 network share a **broadcast domain**: a broadcast or an address-resolution request from one of them is seen by the others. Putting 2,000 servers in one VLAN makes those broadcasts a problem for the whole cluster. The network design keeps that domain inside one rack, and prefers routing instead of a shared VLAN. How the tag works, and how a VLAN differs from VXLAN and Geneve, is in [VLAN](networking/01-data-center-concepts.md#vlan).
 
 ### MLAG
 
@@ -157,9 +159,9 @@ In the bare-metal layout the conversation is:
 
 When a leaf reboots, BGP removes that leaf from the paths. The server still has the second leaf. Nobody edits a static route to make that happen.
 
-On the [virtual-machine layout](16-networking-2000-node-cluster.md#when-the-2000-nodes-are-vms), BGP is required when Cilium is in native-routing mode, because the platform has to learn each pod `/24`. In Cilium's tunnel mode the platform only delivers packets between the VMs, and it does not need a BGP session for the pod prefixes.
+On the [virtual-machine layout](networking/03-virtual-nodes.md#when-the-2000-nodes-are-vms), BGP is required when Cilium is in native-routing mode, because the platform has to learn each pod `/24`. In Cilium's tunnel mode the platform only delivers packets between the VMs, and it does not need a BGP session for the pod prefixes.
 
-The numbers used for those sessions are in [BGP, without MLAG](16-networking-2000-node-cluster.md#bgp-without-mlag).
+The numbers used for those sessions are in [BGP, without MLAG](networking/02-bare-metal-2000-nodes.md#bgp-without-mlag).
 
 ### ASN
 
@@ -177,7 +179,7 @@ BFD is bidirectional forwarding detection. It is a fast keepalive between two ro
 
 The underlay is the network that actually carries packets between machines: switches, cables, and the IP addresses on those links. An **overlay** is a tunnel carried on top of the underlay. In the bare-metal reference design, pod addresses are routed on the underlay, so there is no tunnel.
 
-When the Kubernetes nodes are virtual machines, there can be two layers. The hypervisor or the cloud VPC is the underlay from Cilium's point of view. Cilium may then add its own tunnel for pod addresses. The [VM section](16-networking-2000-node-cluster.md#when-the-2000-nodes-are-vms) says when that second tunnel is the right choice and when it is one tunnel too many.
+When the Kubernetes nodes are virtual machines, there can be two layers. The hypervisor or the cloud VPC is the underlay from Cilium's point of view. Cilium may then add its own tunnel for pod addresses. The [VM section](networking/03-virtual-nodes.md#when-the-2000-nodes-are-vms) says when that second tunnel is the right choice and when it is one tunnel too many.
 
 ### Hypervisor, VM, and vNIC
 
@@ -193,7 +195,7 @@ On AHV, a **virtual switch** is the host switch the VM NICs attach to. The defau
 
 A **VLAN-backed subnet** puts those NICs on a VLAN that also exists on the physical switches. VMs on that subnet share a broadcast domain across hosts.
 
-**Flow Virtual Networking** is AHV's overlay. Each host wraps VM traffic in Geneve and sends it to the other host. The physical network routes host addresses. The guest is given a lower MTU because of that header. Details and the Cilium pairing are in the [VM section](16-networking-2000-node-cluster.md#nutanix-ahv).
+**Flow Virtual Networking** is AHV's overlay. Each host wraps VM traffic in Geneve and sends it to the other host. The physical network routes host addresses. The guest is given a lower MTU because of that header. Details and the Cilium pairing are in the [VM section](networking/03-virtual-nodes.md#nutanix-ahv).
 
 ### VTEP
 
@@ -222,7 +224,7 @@ An IPv4 address is 32 bits. A prefix is a block of those addresses, written as a
 
 ### How to count addresses in a slash
 
-The number of addresses is 2 raised to the power of the free bits. Free bits are 32 minus the slash. Worked examples, with the actual start and end addresses, are in [How to read /24, /16, and the rest](16-networking-2000-node-cluster.md#how-to-read-24-16-and-the-rest).
+The number of addresses is 2 raised to the power of the free bits. Free bits are 32 minus the slash. Worked examples, with the actual start and end addresses, are in [How to read /24, /16, and the rest](networking/01-data-center-concepts.md#how-to-read-24-16-and-the-rest).
 
 Three counts are worth memorizing. Every other slash is a double or a half of the one next to it.
 
@@ -287,7 +289,7 @@ The **MTU** is the maximum transmission unit, the largest packet a hop will carr
 
 **Geneve** (Generic Network Virtualization Encapsulation) puts one packet inside another. The inner packet keeps the pod or VM address. The outer packet is UDP, addressed to the other node or the other hypervisor, on port **6081**. The network in between only routes that outer address.
 
-VXLAN is the same idea with a fixed header, on UDP **8472** in Cilium. Geneve's header can carry extra fields, which is why Nutanix Flow uses it between AHV hosts and documents a **58-byte** overhead. A VXLAN header is about **50 bytes**. The pod MTU has to shrink by the header size. The bare-metal reference routes pod addresses with BGP and does not use either tunnel. The longer account is in [What Geneve and the other names mean](16-networking-2000-node-cluster.md#what-geneve-and-the-other-names-mean).
+VXLAN is the same idea with a fixed header, on UDP **8472** in Cilium. Geneve's header can carry extra fields, which is why Nutanix Flow uses it between AHV hosts and documents a **58-byte** overhead. A VXLAN header is about **50 bytes**. The pod MTU has to shrink by the header size. The bare-metal reference routes pod addresses with BGP and does not use either tunnel. The longer account is in [What Geneve and the other names mean](networking/01-data-center-concepts.md#what-geneve-and-the-other-names-mean).
 
 ### VXLAN
 

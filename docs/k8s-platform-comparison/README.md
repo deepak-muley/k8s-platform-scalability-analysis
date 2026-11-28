@@ -40,7 +40,7 @@ Decision-support documentation for choosing among major Kubernetes platforms whe
 | Fleet CRDs / custom resources (membership, LCM, policy, apps) | [13-fleet-management-crds.md](13-fleet-management-crds.md) |
 | Kubernetes flavors / distros (kubeadm, k3s, RKE2, Talos, kind, …) | [14-kubernetes-flavors-distros.md](14-kubernetes-flavors-distros.md) |
 | Agentic AI, confidential computing, sandboxing on K8s | [15-agentic-ai-confidential-sandboxing.md](15-agentic-ai-confidential-sandboxing.md) |
-| Switches and IP plan for one 2,000-node cluster, bare metal or VMs | [16-networking-2000-node-cluster.md](16-networking-2000-node-cluster.md) |
+| VLAN, VXLAN, leaf-spine, then the 2,000-node design | [networking/README.md](networking/README.md) |
 | Citations | [sources.md](sources.md) |
 
 ---
@@ -77,7 +77,11 @@ docs/k8s-platform-comparison/
   13-fleet-management-crds.md         ← fleet CRDs/CRs per vendor (membership→apps)
   14-kubernetes-flavors-distros.md    ← distros/form-factors (not GKE/EKS/AKS fleet)
   15-agentic-ai-confidential-sandboxing.md  ← AI/LLM/GPU, TEE, RuntimeClass isolation
-  16-networking-2000-node-cluster.md    ← bare-metal leaf-spine, or 2,000 VMs with Cilium
+  networking/                         ← VLAN, leaf-spine, bare metal, and VMs
+    README.md
+    01-data-center-concepts.md
+    02-bare-metal-2000-nodes.md
+    03-virtual-nodes.md
   sources.md
 ```
 
@@ -94,5 +98,5 @@ docs/k8s-platform-comparison/
 7. Read the shortlisted platforms under [06-platform-deep-dives/](06-platform-deep-dives/).
 8. Choosing how Kubernetes is packaged (k3s, RKE2, Talos, or kubeadm): [14-kubernetes-flavors-distros.md](14-kubernetes-flavors-distros.md).
 9. AI and GPU platforms, confidential computing, and pod sandboxing: [15-agentic-ai-confidential-sandboxing.md](15-agentic-ai-confidential-sandboxing.md).
-10. One cluster of about 2,000 nodes, either bare-metal servers or VMs on AHV, KVM, or EC2: [16-networking-2000-node-cluster.md](16-networking-2000-node-cluster.md).
+10. One cluster of about 2,000 nodes. Read [networking/01-data-center-concepts.md](networking/01-data-center-concepts.md) for VLAN, VXLAN, and leaf-spine, then [networking/02-bare-metal-2000-nodes.md](networking/02-bare-metal-2000-nodes.md) for bare metal, or [networking/03-virtual-nodes.md](networking/03-virtual-nodes.md) for VMs on AHV, KVM, or EC2.
 11. Check unpublished limits with a vendor proof of concept before committing capital or operating spend.

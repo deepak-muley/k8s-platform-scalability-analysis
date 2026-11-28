@@ -1,7 +1,7 @@
-# Networking a 2,000-node Kubernetes cluster
+# Networking one cluster of 2,000 bare-metal nodes
 
-**Audience:** platform and network engineers sizing one cluster of about 2,000 nodes. Terms such as rack unit, OOB, and CIDR are defined in the [glossary](glossary.md).  
-**Scope:** how to size the stack (addresses, packet path, edge, DNS), then a concrete on-prem leaf-spine network for bare-metal servers. A later section covers the same 2,000 nodes as virtual machines (Nutanix AHV, KVM, AWS EC2) with Cilium on a platform VLAN, VXLAN, or VPC. This is not a comparison of CNI products, and it is not a multi-cluster fleet design.  
+**Audience:** platform and network engineers sizing one cluster of about 2,000 nodes. VLAN, VXLAN, leaf-spine, BGP, and the slash sizes are defined in [Data center networking concepts](01-data-center-concepts.md). Short entries are in the [glossary](../glossary.md).  
+**Scope:** the reference design for bare-metal servers: racks, switch ports, the IP plan, the packet path, and the Kubernetes settings. The same 2,000 nodes as virtual machines on Nutanix AHV, KVM, or AWS EC2 are in [When the 2,000 nodes are virtual machines](03-virtual-nodes.md). This is not a comparison of CNI products, and it is not a multi-cluster fleet design.  
 **Snapshot:** November 2026. Kubernetes scale numbers below are from the upstream large-cluster page (v1.37) and the SIG-Scalability thresholds. Re-check both before you buy switches or reserve a VPC.
 
 This is a **reference design**. Every CIDR and port count follows from the assumptions in the next section. Use the layout as a reference. Do not reuse these IP prefixes until your address-management team confirms they are unused.
@@ -11,43 +11,13 @@ This is a **reference design**. Every CIDR and port count follows from the assum
 ## TLDR
 
 - **2,000 nodes is inside the upstream node limit** (tested to 5,000 nodes, 150,000 pods, and 110 pods per node). The network fails first if those nodes share one VLAN, or if the pod address block is too small.
-- **Build a routed leaf-spine network (a Clos).** Use 50 racks, two leaf switches per rack, and four spine switches. Each server connects to both leaf switches and exchanges routes with BGP. BGP is dynamic routing: the devices announce the addresses they own, and they withdraw the announcement when a link fails. A plain-language account is in [What BGP is](#what-bgp-is). Servers in different racks do not share one Ethernet broadcast domain.
+- **Build a routed leaf-spine network (a Clos).** Use 50 racks, two leaf switches per rack, and four spine switches. Each server connects to both leaf switches and exchanges routes with BGP. BGP is dynamic routing: the devices announce the addresses they own, and they withdraw the announcement when a link fails. A plain-language account is in [What BGP is](01-data-center-concepts.md#what-bgp-is). Servers in different racks do not share one Ethernet broadcast domain.
 - **A default pod `/16` with a `/24` per node only covers 256 nodes.** This design uses `10.80.0.0/12`, which holds 4,096 node blocks of `/24`.
 - **Replace iptables kube-proxy** with an eBPF datapath (Cilium or Calico) or with kube-proxy `nftables` mode. IPVS is deprecated (off by default in v1.40, removed in v1.43). Run NodeLocal DNSCache on every node. Do not create a Service that selects all 2,000 nodes. The published limit is about 250 endpoints per Service.
-- **Keep the cluster in one building, or in one cloud region.** If the nodes are split across two sites, build two clusters. The out-of-band network (OOB) uses its own switches. That network reaches each server's BMC, the small controller on the motherboard that stays on when the operating system is off. [What a BMC is](#what-a-bmc-is) explains it. Virtual machines do not each have a BMC cable. Their hosts still do.
-- **The rack drawing is bare metal.** If the 2,000 nodes are VMs on AHV, KVM, or EC2, the physical cables follow the hosts, and Cilium runs inside the VMs. See [When the 2,000 nodes are VMs](#when-the-2000-nodes-are-vms).
+- **Keep the cluster in one building, or in one cloud region.** If the nodes are split across two sites, build two clusters. The out-of-band network (OOB) uses its own switches. That network reaches each server's BMC, the small controller on the motherboard that stays on when the operating system is off. [What a BMC is](01-data-center-concepts.md#what-a-bmc-is) explains it. Virtual machines do not each have a BMC cable. Their hosts still do.
+- **The rack drawing is bare metal.** If the 2,000 nodes are VMs on AHV, KVM, or EC2, the physical cables follow the hosts, and Cilium runs inside the VMs. See [When the 2,000 nodes are VMs](03-virtual-nodes.md#when-the-2000-nodes-are-vms).
 
-Read [Layers](#layers) for one check at each layer, from the pod down to the cable. Plain-language videos for those topics are in [Videos](#videos). Start with the first one.
-
----
-
-## Layers
-
-Read this from the top down. The top is what a pod sees. The bottom is the cable and the path out of the building. On bare metal there is no hypervisor row. On EC2 the switch and router rows are Amazon's VPC, which you do not cable.
-
-```mermaid
-flowchart TB
-  k8s[Kubernetes]
-  cilium[Cilium]
-  os[Operating system]
-  hv[Hypervisor — only when the node is a VM]
-  vlan[VLAN or platform tunnel]
-  metal[Bare-metal host]
-  sw[Leaf and spine switches]
-  edge[Border routers and firewall]
-  k8s --> cilium --> os --> hv --> vlan --> metal --> sw --> edge
-```
-
-| Layer | What to get right at 2,000 nodes |
-| --- | --- |
-| Kubernetes | One `/24` per node inside a pod `/12`. Service range must not overlap. Stay near 110 pods per node. Do not put all 2,000 nodes behind one Service. Keep ingress to a small set of nodes. Place the five control-plane nodes on five hosts. |
-| Cilium | Cilium gives each node its pod block. Use BGP when the network will route those blocks. Use Cilium's VXLAN tunnel when the network only delivers node-to-node traffic. Do not add that tunnel on top of a platform tunnel. Set the pod MTU below the network MTU. Prefer eBPF over iptables kube-proxy. |
-| Operating system | Size the connection-tracking table. Run a DNS cache on every node. Join nodes in batches so the API server is not flooded. |
-| Hypervisor | Present only when the node is a VM (AHV, KVM, or EC2). Cables and racks follow hosts, not VMs. Keep the control-plane VMs on different hosts. The hypervisor's VLAN or VXLAN is the row below, not a second Cilium. |
-| VLAN or platform tunnel | This is the network the node NIC sits on. Do not put 2,000 nodes in one VLAN. A platform VXLAN or Geneve already hides VM addresses from the physical switches. [What Geneve is](#what-geneve-is). Private ranges (`10.0.0.0/8`, `172.16.0.0/12`) must not overlap the pod or Service blocks. |
-| Bare-metal host | One node is one server, or one host runs many node VMs. Two data ports go to the leaf switches. The BMC port goes to the out-of-band network and stays up when the operating system is down. |
-| Leaf and spine switches | These boxes route. BGP is how they learn each node's addresses. Two leaf switches per rack, four spines, and no single VLAN across the building. The spine runs out of ports before it runs out of bandwidth. |
-| Border routers and firewall | This is the path in and out. Learn a default route here. Publish a few ingress and egress addresses, not 2,000 node addresses. Pod-to-pod traffic stays on the leaf-spine network. |
+Read [Layers](README.md#layers) for one check at each layer, from the pod down to the cable. Plain-language videos for those topics are in [Videos](01-data-center-concepts.md#videos). Start with the first one.
 
 ---
 
@@ -105,13 +75,13 @@ If power limits the rack to 20 servers, the same cluster is 100 racks and 200 le
 
 A **rack** is the cabinet that holds the servers and switches. A common full-height rack is **42U** tall. **U** is a rack unit, which is a unit of height: 1.75 inches (44.45 mm). It is not a type of computer.
 
-A **1U server** is one complete computer that fills one of those slots. In this design it contains the CPUs, memory, local disk, two 25 GbE data ports, one 1 GbE port for the BMC, and power supplies. The BMC is the motherboard's management controller, described in [What a BMC is](#what-a-bmc-is). One 1U server runs one kubelet. It is one node.
+A **1U server** is one complete computer that fills one of those slots. In this design it contains the CPUs, memory, local disk, two 25 GbE data ports, one 1 GbE port for the BMC, and power supplies. The BMC is the motherboard's management controller, described in [What a BMC is](01-data-center-concepts.md#what-a-bmc-is). One 1U server runs one kubelet. It is one node.
 
 **40 x 1U** means 40 of those servers in one rack. Forty is an assumption for this design, not a rule that a rack holds 40 machines. A 42U rack is not filled with 42 servers, because the switches, power strips, and cable management use some of the height. The leaf switch also has 48 downstream ports, and using 40 of them leaves 8 free. The arithmetic is then 2,000 servers / 40 = 50 racks, which fits the spine switches chosen above.
 
-A longer definition, including 2U servers and power limits, is in the [glossary](glossary.md#why-the-network-design-says-40-x-1u).
+A longer definition, including 2U servers and power limits, is in the [glossary](../glossary.md#why-the-network-design-says-40-x-1u).
 
-This rack count is for bare metal, where one node is one server. When the nodes are virtual machines, a host runs many nodes, and the leaf switches connect to the hosts. That layout is in [When the 2,000 nodes are VMs](#when-the-2000-nodes-are-vms).
+This rack count is for bare metal, where one node is one server. When the nodes are virtual machines, a host runs many nodes, and the leaf switches connect to the hosts. That layout is in [When the 2,000 nodes are VMs](03-virtual-nodes.md#when-the-2000-nodes-are-vms).
 
 ---
 
@@ -252,60 +222,11 @@ Do not place those five nodes in two data centers. etcd needs sub-millisecond de
 
 ## IP plan
 
-### How to read /24, /16, and the rest
-
-An IPv4 address is four numbers separated by dots, each from 0 to 255. `10.80.1.25` is one address. The four numbers together are 32 bits. The number after the slash says how many of those bits are fixed. The bits that are left free are what you use to number machines inside the block.
-
-**A smaller number after the slash is a larger block.** A `/16` contains many `/24`s. A `/24` does not contain a `/16`.
-
-The count is a power of two:
-
-```text
-addresses in the block = 2 ^ (32 − slash)
-```
-
-You do not need to memorize every row. Memorize three landmarks, then double or halve.
-
-| Slash | What is free | Addresses | How to remember it |
-| --- | --- | --- | --- |
-| `/32` | Nothing | 1 | One machine. `10.64.0.1/32` is only `10.64.0.1`. |
-| `/24` | The last number, 0–255 | 256 | The first three numbers stay fixed. |
-| `/16` | The last two numbers | 65,536 | 256 × 256. The first two numbers stay fixed. |
-| `/8` | The last three numbers | 16,777,216 | The first number stays fixed. `10.0.0.0/8` is every address that starts with 10. |
-
-Each step of 1 in the slash doubles or halves the block. A `/25` is half of a `/24` (128). A `/23` is two `/24`s (512). Eight steps is a factor of 256, which is why a `/16` holds 256 copies of a `/24`.
-
-**A `/24` in this design.** `10.80.0.0/24` is the addresses `10.80.0.0` through `10.80.0.255`. That is 256 addresses, and Kubernetes gives the whole block to one node. The next node gets `10.80.1.0/24`, which is `10.80.1.0` through `10.80.1.255`. A `/24` does not hold 256 pods. A few addresses at the ends are reserved for the network itself, so the usable pod count is lower. The upstream limit used here is 110 pods on that node.
-
-**A `/16` in this design.** `10.65.0.0/16` is `10.65.0.0` through `10.65.255.255`. That is 65,536 addresses. It is 256 separate `/24`s (`10.65.0.0/24`, `10.65.1.0/24`, and so on up to `10.65.255.0/24`). This plan uses that `/16` for Service addresses, not for nodes. If it were split into node blocks of `/24`, it would cover 256 nodes, not 65,536 pods.
-
-**The pod block is a `/12`.** `10.80.0.0/12` runs from `10.80.0.0` through `10.95.255.255`. Free bits are 32 − 12 = 20, and 2^20 is 1,048,576 addresses. The number of `/24`s inside it is 2^(24 − 12) = 4,096. That is why this cluster can have 2,000 nodes with a spare `/24` for replacements. The same slash on any other starting address is the same size. `172.16.0.0/12` is also 1,048,576 addresses. The slash decides the count. The starting address decides which numbers those are.
-
-On a traditional office LAN, the first and last addresses of a block are reserved (the network number and the broadcast), so people say a `/24` has 254 usable hosts. That subtraction is for that kind of LAN. It is not a reason to remember 254 instead of 256. Remember 256, then subtract the few reserved addresses for the specific use.
-
-### Private address ranges
-
-A private address is an address for use inside a network you operate. Routers on the public internet do not forward these ranges. Two companies can both use `10.1.1.1`. Those two networks cannot be connected to each other until one of them renumbers, because both sides would claim the same address.
-
-These three ranges are the private ranges defined by RFC 1918:
-
-| Range | Slash | Addresses | Where this design uses it |
-| --- | --- | --- | --- |
-| `10.0.0.0` – `10.255.255.255` | `10.0.0.0/8` | 16,777,216 | The whole cluster reservation. `10.64.0.0/11` is a slice of this range. |
-| `172.16.0.0` – `172.31.255.255` | `172.16.0.0/12` | 1,048,576 | The out-of-band network, `172.20.0.0/16`. `172.20` is inside the private range. `172.15` and `172.32` are not. |
-| `192.168.0.0` – `192.168.255.255` | `192.168.0.0/16` | 65,536 | Not used here. This is the block a home router usually hands out. |
-
-Three other ranges look internal and are not these private ranges:
-
-- `127.0.0.0/8` is localhost. `127.0.0.1` means "this machine." It is never a node or a pod address.
-- `169.254.0.0/16` is the address a machine assigns itself when it cannot get one from DHCP. It is a symptom of a missing address, not a block you allocate.
-- Everything else that is assigned to someone is a public address. This design does not put the cluster on public addresses. The company still has to confirm that the chosen `10.x` slice is free inside the company, because other teams may already be using other parts of `10.0.0.0/8`.
-
-The same rules are in the [glossary](glossary.md#how-to-count-addresses-in-a-slash).
+How a slash size is counted, and which ranges are private, is in [How to read /24, /16, and the rest](01-data-center-concepts.md#how-to-read-24-16-and-the-rest). The numbers below are the reservation for this cluster.
 
 ### The mistake that stops the install
 
-`kube-controller-manager` divides the cluster CIDR into equal node blocks of `--node-cidr-mask-size-ipv4` (default **/24**) and gives one block to each node. It does not pack pods tightly into the remaining addresses. A `/24` has 256 addresses. A `/16` contains 256 such blocks, so a `/16` covers 256 nodes, not 65,536 pods. The counting rule is in [How to read /24, /16, and the rest](#how-to-read-24-16-and-the-rest).
+`kube-controller-manager` divides the cluster CIDR into equal node blocks of `--node-cidr-mask-size-ipv4` (default **/24**) and gives one block to each node. It does not pack pods tightly into the remaining addresses. A `/24` has 256 addresses. A `/16` contains 256 such blocks, so a `/16` covers 256 nodes, not 65,536 pods. The counting rule is in [How to read /24, /16, and the rest](01-data-center-concepts.md#how-to-read-24-16-and-the-rest).
 
 | Pod CIDR | Block | Node slots | Enough for 2,000? |
 | --- | --- | --- | --- |
@@ -402,19 +323,9 @@ Generate a real unique local address (ULA, RFC 4193) instead of copying `fd64`. 
 
 Bare-metal dual-stack nodes need kubelet `--node-ip` set to both addresses. Cloud-provider logic will not fill that in.
 
-### What a BMC is
-
-**BMC** means **baseboard management controller**. It is a small computer on the server motherboard, separate from the CPUs that run the operating system and Kubernetes. It has its own Ethernet port. It stays powered as long as the power supplies are plugged in, including when the main operating system is switched off, has crashed, or has not been installed.
-
-From that controller you power the machine on or off, open its console, mount an install image, read the hardware sensors, and update firmware. The 1 GbE cable in this design, the one that is not a 25 GbE data cable, is the BMC's cable. It plugs into the out-of-band switch described next.
-
-Dell iDRAC, HPE iLO, Lenovo XClarity Controller, and Cisco CIMC are vendor names for this same controller. IPMI is the older protocol a tool uses to talk to it. Redfish is the newer protocol. The controller is the BMC. The protocol is how you send it commands.
-
-A virtual machine does not have a BMC. The physical host it runs on does. On EC2, the instance serial console is the service AWS offers in place of that cable.
-
-The same definition is in the [glossary](glossary.md#bmc).
-
 ### Out-of-band network (OOB)
+
+What a BMC is, and why this network is separate, is in [What a BMC is](01-data-center-concepts.md#what-a-bmc-is).
 
 Out of band means a management network that is separate from application traffic. Each server’s BMC is cabled to an OOB switch, not to the leaf switches. The management ports of the leaf and spine switches use the same OOB network. If the data network is misconfigured, you can still log in, reboot a machine, or repair a switch.
 
@@ -502,40 +413,13 @@ Across three rooms, or three cloud zones, a Service that picks endpoints at rand
 
 Native routing adds no tunnel header. **1,500 bytes on every hop** is the right default.
 
-Jumbo frames are a storage optimization. They are safe only when the NIC, both leaf switches, every spine, the border, and the firewall all use the same size. One hop left at 1,500 bytes drops the large packets. The symptom is that some TCP connections work and large transfers hang. If the platform requires VXLAN or Geneve, subtract the tunnel overhead from the pod MTU, and record that value before the first DaemonSet is rolled out. VXLAN is about 50 bytes. Nutanix Flow's Geneve header is 58 bytes. Both are defined in [What Geneve is](#what-geneve-is).
+Jumbo frames are a storage optimization. They are safe only when the NIC, both leaf switches, every spine, the border, and the firewall all use the same size. One hop left at 1,500 bytes drops the large packets. The symptom is that some TCP connections work and large transfers hang. If the platform requires VXLAN or Geneve, subtract the tunnel overhead from the pod MTU, and record that value before the first DaemonSet is rolled out. VXLAN is about 50 bytes. Nutanix Flow's Geneve header is 58 bytes. Both are defined in [What Geneve is](01-data-center-concepts.md#what-geneve-is).
 
 ---
 
 ## BGP, without MLAG
 
-### What BGP is
-
-A switch and a router do different jobs. In this building the leaf and spine boxes do both.
-
-A **switch** forwards traffic inside one Ethernet network. It learns which cable a machine is on. That is the internal job: machines on the same LAN.
-
-A **router** forwards traffic from one IP network to another. It looks up the destination address in a routing table and hands the packet to the next hop. That is the job at the edge of a site, where the site meets the outside, and it is also the job between racks here. A packet from a server in rack 3 to a server in rack 40 is routed at the leaf, routed at a spine, and routed at the far leaf. The hardware is sold as a switch. The decision it makes for that packet is a routing decision.
-
-The routing table can be filled in two ways.
-
-A **static route** is a line a person configures and leaves in place. It is appropriate for a few paths that rarely change, such as the firewall's route to the cluster summary. A server replacement or a leaf reboot leaves that line unchanged until someone edits it. With 2,000 servers, that edit cannot be done by hand in time.
-
-**Dynamic routing** means the devices tell each other which address blocks they can reach, and they take back the announcement when they no longer can. The tables follow the links that are up.
-
-**BGP is dynamic routing.** The name is Border Gateway Protocol. ISPs use it to exchange routes on the public internet. This cluster uses the same protocol inside the building, on private numbers that are not announced outside. Other dynamic protocols exist, including OSPF and IS-IS. This design uses BGP so that each server can announce the single pod block it owns, and each leaf can announce the rack.
-
-The announcements in this design are:
-
-1. The server tells its two leaf switches "I own this node address and this pod `/24`." The speaker on the server is Cilium, Calico, or FRR.
-2. The leaf tells all four spines "this rack can reach these addresses."
-3. The spines tell the other leaves, so a packet can be sent toward the right rack.
-4. The border switches tell the firewall a summary of the cluster, and they learn a default route from the firewall. The default route is the path out of the building.
-
-A leaf reboot withdraws that leaf's announcements. Traffic uses the server's other uplink. No one changes a static route to make the failover happen.
-
-Cilium's tunnel mode, used for many of the [virtual-machine layouts](#when-the-2000-nodes-are-vms), does not need this conversation. The platform only has to deliver packets between the node VMs. BGP is required for the bare-metal design, and for a VM design that routes pod addresses natively.
-
-A shorter copy of this definition is in the [glossary](glossary.md#bgp). Geneve, VXLAN, and the other names used beside BGP are in [What Geneve and the other names mean](#what-geneve-and-the-other-names-mean).
+What a switch, a router, a static route, and BGP are is in [What BGP is](01-data-center-concepts.md#what-bgp-is). VLAN, VXLAN, Geneve, and the leaf-spine shape are on that same page. This section is the ASN plan for this fabric.
 
 ### Why the servers are not bonded into one switch
 
@@ -553,88 +437,6 @@ Advertise the **node’s `/24`**, not a `/32` for each pod. About 2,000 prefixes
 Run BFD on the server-to-leaf sessions. BFD is a fast keepalive. Without it, a dead leaf switch stays in the ECMP set until the BGP hold timer expires, and about half of the flows are dropped until then.
 
 The CNI’s BGP speaker (Cilium’s BGP control plane, Calico, or FRR) is the process that announces the pod prefix. Do not also run a second agent that announces the same prefix.
-
----
-
-## What Geneve and the other names mean
-
-These are the words this document uses next to BGP. Each one is a definition you can read on its own.
-
-### Geneve
-
-Geneve puts one packet inside another packet. The name is Generic Network Virtualization Encapsulation.
-
-The inner packet is the one the pod or the VM sent. It still has the pod address or the VM address. The outer packet is a UDP packet addressed to the other node, or to the other hypervisor. Switches and routers in between only have to deliver that outer packet. They do not need a route for the address on the inside.
-
-VXLAN does this same job with a different envelope. Use Geneve or VXLAN when the network under you can carry traffic between nodes and cannot, or should not, learn every pod address. The bare-metal reference in this document does not use either envelope. It routes the pod address with BGP.
-
-Cilium's tunnel mode can use VXLAN or Geneve. VXLAN is the default, on UDP port **8472**. Geneve is UDP port **6081**. Nutanix Flow Virtual Networking uses Geneve between AHV hosts, also on UDP 6081. Open vSwitch on KVM more often uses VXLAN for the same purpose.
-
-The envelope takes bytes out of the packet. A VXLAN header is about **50 bytes**. Nutanix documents Flow's Geneve header as **58 bytes**, which is why those guest VMs are given an MTU of 1,442 (1,500 minus 58). If Cilium then adds its own tunnel inside that guest, subtract about 50 bytes again. One tunnel is the normal choice. Two tunnels means two headers.
-
-### VXLAN
-
-VXLAN means Virtual Extensible LAN. It is the other common envelope for the same idea as Geneve. The node or the hypervisor wraps the original packet in UDP and sends it to a tunnel endpoint on the far side. That endpoint is a VTEP. The far VTEP removes the outer packet and delivers the inner one.
-
-A VLAN keeps machines separate by a tag on an Ethernet frame, and the machines still share one switched network. VXLAN and Geneve carry that separation across a routed network, so the physical switches do not have to hold one VLAN for every group of pods or VMs.
-
-### Overlay and underlay
-
-The **underlay** is the network that actually forwards the packet you can see on the cable: host addresses, switch addresses, and the routes for those addresses.
-
-The **overlay** is the tunnel on top of that. Pod addresses, or VM addresses, live in the overlay. The underlay only sees the outer UDP packet.
-
-Native routing has no overlay. The pod address is on the underlay, which is why BGP has to advertise it.
-
-### Clos
-
-A Clos is the shape of the leaf-spine network in this document. Every leaf switch connects to every spine switch. Leaves do not connect to each other. Spines do not connect to each other. A packet from one rack to another goes up to any spine and back down. The name comes from Charles Clos, who described this pattern. "Leaf-spine" and "Clos" are the same layout in this document.
-
-### ECMP
-
-ECMP means equal-cost multi-path. BGP has learned more than one path of the same length, so the device uses all of them. A server with two leaf switches sends traffic on both uplinks. A leaf with four spines sends traffic to all four. If one path is withdrawn, the others remain.
-
-### eBGP and ASN
-
-eBGP is the form of BGP used between two participants that have different ASNs. An ASN is the number BGP uses as that participant's name. In this design the numbers are private (65000 and up). They identify the border, the spines, each leaf, and each rack of servers. They are not announced on the public internet.
-
-### BFD
-
-BFD means bidirectional forwarding detection. It is a fast "are you still there" between two BGP neighbors. BGP's own timer is slow. Without BFD, a dead leaf stays in the ECMP set until that timer expires, and about half of the flows are dropped during the wait.
-
-### MLAG
-
-MLAG means multi-chassis link aggregation. It makes two physical switches look like one Ethernet switch, so a server can bond both cables into a single link. This design does not do that. Each server is a router with two BGP sessions instead of one bonded Ethernet link.
-
-### eBPF
-
-eBPF is a way to run a small program inside the Linux kernel when a packet arrives. Cilium uses it to decide where the packet goes and to apply network policy. The packet does not walk a long list of iptables rules. That is why this design prefers Cilium's eBPF path at 2,000 nodes.
-
-### kube-proxy, iptables, nftables, and IPVS
-
-kube-proxy is the Kubernetes program that turns a Service address into a pod address. It does that rewrite on the node that sent the packet.
-
-It can store the rewrite rules in three Linux facilities:
-
-- **iptables** walks a list of rules. The list grows with every Service and every pod, on every node. That is the default in Kubernetes 1.37, and it is the wrong choice at this size.
-- **nftables** is the replacement. It updates the rules faster once there are tens of thousands of Services.
-- **IPVS** is an older alternative. Kubernetes has deprecated it. It is off by default in v1.40 and removed in v1.43.
-
-Cilium's eBPF path can do this rewrite without kube-proxy.
-
-### Conntrack
-
-Conntrack is the kernel's table of flows it has rewritten. When kube-proxy or an egress NAT changes an address, the kernel remembers the flow so the reply can be changed back. The table is on the node. It is not on the spine. When the table is full, new connections fail and existing ones keep working.
-
-### DNAT, SNAT, and VRF
-
-**DNAT** changes the destination address. That is what happens to a Service address on the source node. The packet that reaches the leaf is already addressed to a pod.
-
-**SNAT** changes the source address. An egress gateway does this so the firewall sees a few source addresses instead of one per node.
-
-A **VRF** is a separate routing table on a router or a switch. The out-of-band network is in its own VRF so a BMC address is not advertised into the pod network.
-
-The same definitions are in the [glossary](glossary.md#geneve).
 
 ---
 
@@ -749,145 +551,7 @@ flowchart TB
   end
 ```
 
-If the building network is already an EVPN/VXLAN overlay, do not put a second VXLAN tunnel on top of it. You would pay the CPU cost and the MTU reduction twice. Either peer BGP to the leaf and let the building network carry the pod prefix, or use the CNI overlay and keep pod addresses off the underlay switches.
-
----
-
-## When the 2,000 nodes are VMs
-
-The rack drawing earlier in this document is bare metal. One Kubernetes node is one physical server, and that server has its own cables to the leaf switches. This section is the other case. The 2,000 nodes are virtual machines. Each VM runs one kubelet. A hypervisor runs many of those VMs on one physical host.
-
-The examples below are Nutanix AHV, Linux KVM, and AWS EC2. The same split applies to a vSphere port group or an NSX segment. Cilium, inside each VM, is the Kubernetes network. The platform under the VMs provides a VLAN, its own VXLAN or Geneve tunnel, or a cloud VPC.
-
-### What stays the same
-
-The Kubernetes limits do not change because the node is a VM.
-
-- You still have 2,000 kubelets. The pod block is still a `/12` with a `/24` per node. The Service block is still sized for Service objects. The [IP plan](#ip-plan) is the pod and Service plan.
-- DNS, connection tracking, and the 250-endpoint Service limit are still node and API problems. The [DNS and conntrack section](#dns-conntrack-and-watch-load) still applies.
-- Ingress is still a small group of nodes, on the order of 16, not all 2,000.
-- etcd still needs low latency. Two data centers, or two cloud regions, are still two clusters. Two availability zones in one AWS region are one cluster. Two AHV hosts in one building are one cluster.
-
-### What changes
-
-The physical network no longer has 2,000 server cables.
-
-- A leaf switch port connects to a **host**, not to a VM. If each host runs 20 node VMs, 2,000 VMs are 100 hosts. Those 100 hosts are what you count for rack space and switch ports. The VM size sets the density. A 4 vCPU VM packs more nodes onto a host than a 16 vCPU VM. A GPU VM often packs one or two per host, which brings the host count back toward the bare-metal rack count.
-- The node IP comes from the platform address pool (a Prism subnet, a KVM bridge subnet, or an AWS subnet). It is not a `/32` loopback you assign on the server. That node subnet must not overlap `10.80.0.0/12` or `10.65.0.0/16`.
-- A `/21` holds 2,048 addresses. After the gateway and the addresses a cloud subnet reserves, it does not leave a useful spare for 2,000 VMs. Use a `/20`, or several smaller subnets.
-- A VM does not have its own BMC cable. The host still has a BMC, on the out-of-band network, and you still want that network separate from VM traffic. The VM console is Prism, the KVM host, or the EC2 serial console.
-- The failure domain you plan for is the host. Losing one host takes every VM on it. The five control-plane VMs go on five hosts. On EC2, spread them across availability zones.
-
-### Two networks, one in front of the other
-
-Cilium does not replace the platform network. A packet from one pod to a pod on another host crosses both.
-
-```mermaid
-flowchart LR
-  podA[Pod on VM A]
-  ciliumA[Cilium in VM A]
-  plat[Platform network]
-  ciliumB[Cilium in VM B]
-  podB[Pod on VM B]
-
-  podA --> ciliumA --> plat --> ciliumB --> podB
-```
-
-The platform network is one of these:
-
-- A **VLAN**. The hypervisor places the VM's virtual NIC on a VLAN. If the two VMs are on different hosts, the frame goes out the host's physical NIC onto that VLAN. The physical switches see the VM's MAC address and the VM's IP address.
-- A **platform tunnel**. AHV Flow Virtual Networking encapsulates VM traffic in Geneve. A KVM host can do the same with Open vSwitch VXLAN. The physical switches then see the host's IP address, not the VM's MAC address.
-- A **VPC**, on EC2. You do not configure a VLAN. The instance gets an address from a subnet, and the VPC route table delivers instance-to-instance traffic.
-
-Cilium then does one of two jobs on top of that:
-
-- **Tunnel mode**, which is Cilium's default. Cilium encapsulates pod packets in VXLAN (UDP port **8472**) or Geneve (UDP port **6081**) between the node VMs. The platform only has to deliver traffic between the VMs. It does not learn pod routes. This is the mode with the fewest requirements on the platform network.
-- **Native routing.** Cilium does not add a tunnel. The platform must have a route for each node's pod `/24`, with the node VM as the next hop. Use this when the platform will actually carry those routes. Do not turn it on just because a VLAN exists.
-
-Use one tunnel, not two. If the platform already encapsulates the VM traffic, do not add Cilium's tunnel on top unless you have set the MTU for both headers and you have a reason for the second one. If the platform is a plain VLAN or a VPC that only routes VM addresses, Cilium's tunnel is the one tunnel, and that is the usual choice.
-
-### Which Cilium mode matches the platform
-
-| Platform network | What the switches or VPC see | Cilium mode | What you open or route |
-| --- | --- | --- | --- |
-| AHV or KVM VLAN for the node VMs | VM MAC and VM IP, on that VLAN | Tunnel (VXLAN) | UDP 8472 between the node VMs. Pod MTU about 50 bytes below the VM NIC MTU |
-| AHV Flow overlay, or KVM/OVS VXLAN between hosts | Host IP only. VM traffic is already tunneled | Native routing, if you install pod routes. Otherwise a second tunnel | Pod `/24` routes via each VM, or a second MTU cut if you keep Cilium's tunnel |
-| AWS EC2, Cilium cluster-pool IPAM | Instance IP. Pods are inside the VXLAN | Tunnel (VXLAN) | UDP 8472 between the node security groups, both directions. Subnet sized for instances, not for pods |
-| AWS EC2, Cilium ENI IPAM | Pod IPs are VPC addresses | Native routing only. Tunnel mode is not available with ENI IPAM | One VPC address per pod, or a prefix delegation. Same shortage as the [VPC CNI table](#when-the-switches-are-a-cloud-vpc) |
-
-### Nutanix AHV
-
-AHV is Nutanix's hypervisor. Each VM NIC attaches to a subnet on an AHV virtual switch.
-
-**VLAN-backed subnet.** VMs on the same subnet are on one layer-2 network. Traffic between VMs on the same host stays inside the host. Traffic between hosts leaves on the physical NIC as ordinary Ethernet. The leaf switches learn a MAC address per VM. Two thousand VM MAC addresses on one VLAN is the same broadcast problem as two thousand bare-metal servers on one VLAN. Split the node VMs across several subnets when you can. Run Cilium in VXLAN tunnel mode so the leaf switches do not also have to carry 2,000 pod prefixes. Allow UDP 8472 between the node VMs. If the VM NIC MTU is 1,500, set the pod MTU to about 1,450.
-
-**Flow Virtual Networking overlay.** This is a separate AHV feature. Each host encapsulates VM traffic in Geneve and sends it to the other host on UDP 6081. The physical network only needs to route the AHV host IPs. Nutanix documents the Geneve overhead as 58 bytes. The guest MTU advertised to those VMs is **1,442** by default (1,500 minus 58), unless you raise it. The physical switches and the AHV virtual switch that carries this east-west traffic need a larger MTU than 1,500, and both should be set to the same value. Nutanix's enablement guide recommends a range of 1,600 to 9,000. The Nutanix Bible gives 1,558 as the minimum that fits the 58-byte header, and 9,000 as the preferred size.
-
-If the node VMs sit on that overlay, Cilium's own tunnel is a second encapsulation. The guest MTU is already 1,442, and a Cilium VXLAN header of about 50 bytes leaves a pod MTU around 1,390. Prefer one of these instead of stacking the tunnels:
-
-- Put the node VM NICs on a VLAN-backed subnet and use Cilium's VXLAN tunnel. The physical network carries VM IPs. Cilium carries pod IPs. One tunnel.
-- Keep the Flow overlay and use Cilium native routing. The Flow virtual router knows the subnet you created for the VM NICs. It does not know the pod `/12` until something installs a route for each node's `/24` toward that VM. If those routes are not there, pod traffic is dropped. In that case use the VLAN-backed subnet and Cilium's single tunnel instead.
-
-Flow's network controller runs on Prism Central, and enabling it has its own Prism Central size. That size is in [11-prism-central-tshirt-sizing.md](11-prism-central-tshirt-sizing.md). It is not the size of the Kubernetes nodes.
-
-### KVM
-
-KVM is the Linux hypervisor. You build the network the VMs plug into. A Linux bridge or Open vSwitch is the virtual switch.
-
-If the bridge is attached to a physical VLAN, the result matches the AHV VLAN case. Cilium in the VM uses VXLAN. The physical switches see VM MAC addresses. Do not put all 2,000 VMs on one bridge that is also bridged out to one VLAN.
-
-If Open vSwitch, or a Linux VXLAN interface, already tunnels between the KVM hosts, the physical network sees host IPs. That host tunnel is the platform tunnel. Run Cilium in native routing mode only when each host or each VM has routes for the other nodes' pod blocks. Otherwise you have two tunnels. Pick one. Record the MTU from a packet between two VMs on different hosts before you set the pod MTU.
-
-### AWS EC2
-
-An EC2 instance is the Kubernetes node. You do not cable racks for the instances. AWS places the hosts. You size subnets, security groups, and quotas.
-
-The VPC is the platform network. There is no VLAN ID for you to assign. Each instance gets one or more addresses from a subnet. Security groups are the firewall on the instance's elastic network interface.
-
-**Cilium with its own pod block (cluster-pool IPAM) and VXLAN.** This matches "the platform carries node traffic, Cilium carries pod traffic." The subnet needs about one address per instance, plus spare, not 110 addresses per node. A `/20`, or a `/22` in each availability zone, is the right starting size for 2,000 instances. Allow UDP 8472 between the node security groups in both directions. The pod `/12` is not a route in the VPC route table. Pods that talk to the internet or to other VPCs still need an egress path. The instance security group sees the instance address, not the pod address. Pod policy is Cilium's NetworkPolicy.
-
-**Cilium ENI IPAM.** Cilium asks AWS for addresses and puts them on extra network interfaces. Pods are reachable as ordinary VPC addresses. Tunnel mode does not work in this IPAM mode. The address budget is the same problem as the AWS VPC CNI row in the next section: 2,000 nodes at 110 pods do not fit in one `/16`. Use this when you want the VPC, security groups, and flow logs to see pod addresses.
-
-**Do not run both pod networks.** The AWS VPC CNI and a Cilium tunnel should not both be assigning pod addresses. Cilium has a chaining mode that leaves addressing to the VPC CNI and turns Cilium's tunnel off, so Cilium can enforce policy on those VPC addresses. That is one address plan, not two.
-
-Raise the instance vCPU quota, the address quota, and the load-balancer quota before the scale test. A load balancer aimed at all 2,000 instances pays for 2,000 health checks. Put ingress on a small group of instances.
-
-### Control plane and ingress, on VMs
-
-Place the five control-plane VMs on five hosts. On AHV, use host anti-affinity so the scheduler cannot land two of them on one host. On EC2, spread them across availability zones. On KVM, pin them to five hosts yourself. Powering off one host must leave etcd with a majority.
-
-Do not live-migrate several etcd members at the same time. One migration is a short latency bump. Several at once can look like a network partition.
-
-Keep the ingress and egress VMs on different hosts as well. A single host that runs the whole ingress group is one failure for every request into the cluster.
-
-### Checks before you add the rest of the VMs
-
-1. The node subnet, the pod `/12`, and the Service range do not overlap.
-2. The Cilium tunnel port is open from every node VM to every other node VM. For the default VXLAN mode that port is UDP 8472.
-3. The pod MTU is lower than the VM NIC MTU by the Cilium tunnel overhead. On a Flow overlay guest, start from the guest MTU of 1,442, not from 1,500, if you also tunnel in Cilium.
-4. A pod on one host reaches a pod on another host. The reply can take a different path. That is expected.
-5. Power off one host. The VMs on the other hosts stay Ready, and etcd still has a majority.
-6. A default-deny NetworkPolicy drops a pod-to-pod flow. A platform firewall rule on the VM address does not do that job when Cilium is tunneling, because the platform does not see the pod address.
-
----
-
-## When the switches are a cloud VPC
-
-This section is the cloud's own address model, including the AWS VPC CNI. EC2 instances that use Cilium as the CNI are in [When the 2,000 nodes are VMs](#when-the-2000-nodes-are-vms).
-
-The block sizes are the same. The router, and the way the design fails, are different.
-
-| Model | Where pod addresses come from | What exhausts first at 2,000 nodes |
-| --- | --- | --- |
-| GKE VPC-native alias IPs | A secondary range, one block per node | The secondary range. Default max-pods 110 consumes a `/24` per node, so a `/13` holds 2,048 nodes and a `/12` holds 4,096. GKE can add a discontiguous pod range later; kubeadm cannot. Still start large |
-| GKE node primary range | The subnet primary | 4 addresses are reserved in every primary range. One `/21` is 2,044 usable — enough for 2,000 nodes and almost no replacement churn. One subnet per zone is the better split: a `/22` is about 1,020 usable, which covers ~700 nodes in that zone |
-| AWS VPC CNI | The subnet, one address per pod, or a `/28` prefix per delegation chunk | The subnet and the instance’s ENI budget. 2,000 × 110 addresses does not fit a single `/16`, the usual primary VPC CIDR. Prefix delegation, extra CIDRs, IPv6, or an overlay CNI is the way out. Check the current ENI table for the instance type; it is per SKU |
-| Azure CNI, traditional | The VNet subnet, one address per pod | The same subnet exhaustion |
-| Azure CNI Overlay, or any overlay on top of the cloud | A pod CIDR that is not taken from the VNet | Node count and the overlay MTU, not the VNet size. Use this when the VNet addresses are already allocated |
-
-Quotas other than CIDRs still stop a 2,000-node create: instance vCPU, addresses in use, load balancers, and route or security-group rules. Raise them before the scale test, and add nodes in batches. The upstream large-cluster page lists those quotas because they fail before the kubelet does.
-
-A cloud load balancer aimed at all 2,000 nodes pays for 2,000 health checks on each listener. Put ingress on a small node pool. That is the same idea as the 16-node ingress group in the on-prem design.
+If the building network is already an EVPN/VXLAN overlay, do not put a second VXLAN tunnel on top of it. You would pay the CPU cost and the MTU reduction twice. Either peer BGP to the leaf and let the building network carry the pod prefix, or use the CNI overlay and keep pod addresses off the underlay switches. When the nodes are virtual machines, or the switches are a cloud VPC, those cases are in [When the 2,000 nodes are virtual machines](03-virtual-nodes.md).
 
 ---
 
@@ -910,27 +574,7 @@ If a large share of the 2,000 nodes are GPU hosts, they usually need a second ne
 
 ---
 
-## Videos
-
-One video per topic. Watch them in this order. The first one is the general networking picture. The rest match a section of this document.
-
-| Watch this | Video |
-| --- | --- |
-| Switches, routers, and how a packet moves | https://youtu.be/ejzVUectnc4 |
-| A static route | https://www.youtube.com/watch?v=z9e-6BATm0A |
-| BGP, and why it is the dynamic protocol used here | https://www.youtube.com/watch?v=wxL5q9Nut74 |
-| Slash sizes, including `/24` and `/16` | https://www.youtube.com/watch?v=BWZ-MHIhqjM |
-| Private address ranges | https://www.youtube.com/watch?v=s1NLnxEULfw |
-| VLANs | https://www.youtube.com/watch?v=x-QNtpD4_UU |
-| Leaf and spine | https://www.youtube.com/watch?v=ZrYCcH3q4sY |
-| VXLAN, the overlay tunnel | https://www.youtube.com/watch?v=YNqKDI_bnPM |
-| BMC, iDRAC, and IPMI | https://www.youtube.com/watch?v=zKNclfwJiBc |
-| Kubernetes pods, Services, CNI, kube-proxy, and conntrack | https://www.youtube.com/watch?v=mA6MqUb_htA |
-| Cilium | https://www.youtube.com/watch?v=slJP_CS5XcE |
-| DNS inside the cluster | https://www.youtube.com/watch?v=dz9S7R8r5gw |
-| A VPC, for nodes that are EC2 instances | https://www.youtube.com/watch?v=hiKPPy584Mg |
-
----
+Videos for VLAN, leaf-spine, BGP, addresses, and the rest are in [Videos](01-data-center-concepts.md#videos).
 
 ## Sources
 

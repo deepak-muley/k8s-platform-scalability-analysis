@@ -169,7 +169,7 @@ Primary write-up: [15-agentic-ai-confidential-sandboxing.md](15-agentic-ai-confi
 
 ## Large-cluster networking (one 2,000-node cluster)
 
-Full write-up: [16-networking-2000-node-cluster.md](16-networking-2000-node-cluster.md). Primary citations live at the bottom of that doc. Snapshot **November 2026**.
+Full write-up: [networking/](networking/README.md). Concepts are in [01-data-center-concepts.md](networking/01-data-center-concepts.md). The bare-metal design and the primary citations are in [02-bare-metal-2000-nodes.md](networking/02-bare-metal-2000-nodes.md). Virtual machines are in [03-virtual-nodes.md](networking/03-virtual-nodes.md). Snapshot **November 2026**.
 
 - [Considerations for large clusters](https://kubernetes.io/docs/setup/best-practices/cluster-large/) — v1.37 envelope: 5,000 nodes, 110 pods/node, 150,000 pods, 300,000 containers.
 - [SIG-Scalability thresholds](https://github.com/kubernetes/community/blob/main/sig-scalability/configs-and-limits/thresholds.md) — 10,000 Services and 250 endpoints/Service at the large-cluster envelope.
