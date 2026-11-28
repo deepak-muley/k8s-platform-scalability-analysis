@@ -1,0 +1,18 @@
+# Scalability Analysis
+
+Repository for scalability and platform decision-support materials.
+
+## Kubernetes platform comparison (fleet-scale)
+
+Start at [`docs/k8s-platform-comparison/README.md`](docs/k8s-platform-comparison/README.md).
+
+Interactive summary canvas (open beside chat in Cursor):  
+[`platform-comparison.canvas.tsx`](/Users/deepak/.cursor/projects/Users-deepak-go-src-github-com-deepak-muley-scalability-analysis/canvases/platform-comparison.canvas.tsx)
+
+## One 2,000-node cluster: switches and IP
+
+Reference fabric, addressing, and the Kubernetes settings they force:  
+[`docs/k8s-platform-comparison/16-networking-2000-node-cluster.md`](docs/k8s-platform-comparison/16-networking-2000-node-cluster.md)
+
+Picture view of that design:  
+[`networking-2000-node-cluster.canvas.tsx`](/Users/deepak/.cursor/projects/Users-deepak-go-src-github-com-deepak-muley-scalability-analysis/canvases/networking-2000-node-cluster.canvas.tsx)
