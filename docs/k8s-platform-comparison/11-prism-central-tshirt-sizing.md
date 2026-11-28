@@ -1,6 +1,6 @@
 # Prism Central (PC) T-Shirt Sizing
 
-**Audience:** platform architects sizing Nutanix Cloud Infrastructure (NCI) management.  
+**Audience:** platform architects sizing Nutanix Cloud Infrastructure (NCI) management. NCI, t-shirt size, and the other short names are defined in the [glossary](glossary.md).  
 **Scope:** how Prism Central **t-shirt sizes** (X-Small / Small / Large / X-Large) work in general—resource footprints, scale drivers, scale-out vs size-up, and why this is **not** NKP management-cluster sizing.  
 **Snapshot:** August 2026. Exact entity maximums move with PC/AOS release—always re-check **Configuration Maximums** + the Prism Central Guide for your target version on the [Nutanix Support Portal](https://portal.nutanix.com/).
 

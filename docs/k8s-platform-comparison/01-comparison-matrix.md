@@ -1,6 +1,6 @@
 # Feature Comparison Matrices
 
-**TLDR:** Cloud managed K8s win on hyperscaler depth and managed control planes. OpenShift ACM, Rancher, and NKP Ultimate win on **consistent** on-prem/hybrid fleet UX. Published **hard** fleet membership limits exist for GKE (250 default) and AKS Fleet (1,000); Rancher publishes sizing tiers to 500; OCP publishes scale-test evidence (~3.5k SNO); NKP does not publish a numerical fleet max.
+**TLDR:** Cloud-managed Kubernetes is strongest on public-cloud integration and on a control plane the cloud operates for you. OpenShift ACM, Rancher, and NKP Ultimate are strongest when you want the same operating model on-prem and in a hybrid fleet. Published membership limits exist for GKE (250 by default) and AKS Fleet (1,000). Rancher publishes sizing tiers up to 500 clusters. OpenShift publishes scale-test evidence of about 3,500 single-node clusters. NKP does not publish a numerical fleet maximum. Short names are defined in the [glossary](glossary.md).
 
 Research snapshot: **August 2026**. Re-check quotas before procurement.
 

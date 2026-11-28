@@ -1,6 +1,6 @@
 # TLDR Decision Guide
 
-**TLDR:** Pick by *topology constraint* first (all-cloud vs on-prem vs hybrid), then by *fleet scale* (quotas and multi-hub design), then by *platform completeness* (catalog, policy, identity) vs *hyperscaler depth*. At ≈10k clusters, every option needs partitioned management planes—none is a single pane without architecture work.
+**TLDR:** Pick by topology first (all-cloud, on-prem, or hybrid), then by fleet scale (quotas and how many management hubs you need), then by how complete the platform is (catalog, policy, identity) compared with how deep the cloud integration is. At about 10,000 clusters, every option needs more than one management plane. Product names and other short terms are defined in the [glossary](glossary.md).
 
 ---
 

@@ -177,6 +177,8 @@ Full write-up: [16-networking-2000-node-cluster.md](16-networking-2000-node-clus
 - [GKE alias IPs](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips) — per-node block holds 2 × max pods, rounded up to a power of two (`/24` at the default of 110).
 - [How we increased Kubernetes node capacity from 64 to 2,000+](https://medium.com/@boruah.rajen/how-we-increased-kubernetes-node-capacity-from-64-nodes-to-2000-23399e4cdde4) — field report of one cluster growing from 64 to 2,000 nodes.
 - [Cluster Networking 101](https://collabnix.github.io/kubelabs/ClusterNetworking101/) — Kubelabs walkthrough of the Kubernetes networking model and CNI IP ranges.
+- [Cilium routing](https://docs.cilium.io/en/stable/network/concepts/routing/) and [AWS ENI IPAM](https://docs.cilium.io/en/stable/network/concepts/ipam/eni/) — tunnel versus native routing when the 2,000 nodes are VMs.
+- [Nutanix Flow Virtual Networking](https://www.nutanix.dev/enabling-nutanix-flow-virtual-networking-on-ahv/) — AHV overlay (Geneve) under those VMs. The VLAN-backed alternative is also covered in the networking doc.
 
 ---
 

@@ -22,6 +22,7 @@ Decision-support documentation for choosing among major Kubernetes platforms whe
 
 | If you need… | Go to |
 | --- | --- |
+| Definitions (rack unit, OOB, CIDR, fleet, and the product names) | [glossary.md](glossary.md) |
 | Fast executive decision | [00-tldr-decision-guide.md](00-tldr-decision-guide.md) |
 | Interactive scenario / scale canvas (Cursor) | `platform-comparison.canvas.tsx` (project canvases) |
 | Side-by-side feature matrices | [01-comparison-matrix.md](01-comparison-matrix.md) |
@@ -39,7 +40,7 @@ Decision-support documentation for choosing among major Kubernetes platforms whe
 | Fleet CRDs / custom resources (membership, LCM, policy, apps) | [13-fleet-management-crds.md](13-fleet-management-crds.md) |
 | Kubernetes flavors / distros (kubeadm, k3s, RKE2, Talos, kind, …) | [14-kubernetes-flavors-distros.md](14-kubernetes-flavors-distros.md) |
 | Agentic AI, confidential computing, sandboxing on K8s | [15-agentic-ai-confidential-sandboxing.md](15-agentic-ai-confidential-sandboxing.md) |
-| Switches, IP plan, and BGP for one 2,000-node cluster | [16-networking-2000-node-cluster.md](16-networking-2000-node-cluster.md) |
+| Switches and IP plan for one 2,000-node cluster, bare metal or VMs | [16-networking-2000-node-cluster.md](16-networking-2000-node-cluster.md) |
 | Citations | [sources.md](sources.md) |
 
 ---
@@ -58,6 +59,7 @@ Decision-support documentation for choosing among major Kubernetes platforms whe
 ```
 docs/k8s-platform-comparison/
   README.md                         ← you are here
+  glossary.md                       ← rack unit, OOB, CIDR, fleet, product names
   00-tldr-decision-guide.md
   01-comparison-matrix.md
   02-scale-and-fleet.md
@@ -75,7 +77,7 @@ docs/k8s-platform-comparison/
   13-fleet-management-crds.md         ← fleet CRDs/CRs per vendor (membership→apps)
   14-kubernetes-flavors-distros.md    ← distros/form-factors (not GKE/EKS/AKS fleet)
   15-agentic-ai-confidential-sandboxing.md  ← AI/LLM/GPU, TEE, RuntimeClass isolation
-  16-networking-2000-node-cluster.md    ← leaf-spine, IP plan, BGP for one 2,000-node cluster
+  16-networking-2000-node-cluster.md    ← bare-metal leaf-spine, or 2,000 VMs with Cilium
   sources.md
 ```
 
@@ -83,13 +85,14 @@ docs/k8s-platform-comparison/
 
 ## How to use this pack
 
-1. Read [00-tldr-decision-guide.md](00-tldr-decision-guide.md) with leadership.
-2. Confirm 3-year cluster counts per geo and air-gap/sovereignty constraints ([08-hybrid-onprem-reality.md](08-hybrid-onprem-reality.md)).
-3. Score shortlist with [01-comparison-matrix.md](01-comparison-matrix.md) + [02-scale-and-fleet.md](02-scale-and-fleet.md).
-4. For hub/SaaS topology and management-plane scaling mechanics, read [10-fleet-management-architecture.md](10-fleet-management-architecture.md).
-5. For the Kubernetes CR / CRD surface each vendor uses for membership, LCM, policy, and app delivery, read [13-fleet-management-crds.md](13-fleet-management-crds.md).
-6. Deep-dive finalists under [06-platform-deep-dives/](06-platform-deep-dives/).
-7. Choosing **how** Kubernetes is packaged (k3s vs RKE2 vs Talos vs kubeadm): [14-kubernetes-flavors-distros.md](14-kubernetes-flavors-distros.md).
-8. AI/GPU platforms, confidential computing, and pod sandboxing: [15-agentic-ai-confidential-sandboxing.md](15-agentic-ai-confidential-sandboxing.md).
-9. One cluster of about 2,000 nodes (CIDR blocks, datapath, DNS, and the on-prem Clos): [16-networking-2000-node-cluster.md](16-networking-2000-node-cluster.md).
-10. Validate unpublished limits with vendor PoCs before committing CapEx/OpEx.
+1. Unfamiliar terms (1U, OOB, CIDR, ACM, air-gap, and the rest) are defined in [glossary.md](glossary.md).
+2. Read [00-tldr-decision-guide.md](00-tldr-decision-guide.md) with leadership.
+3. Confirm 3-year cluster counts per geo and air-gap or sovereignty constraints ([08-hybrid-onprem-reality.md](08-hybrid-onprem-reality.md)).
+4. Score the shortlist with [01-comparison-matrix.md](01-comparison-matrix.md) and [02-scale-and-fleet.md](02-scale-and-fleet.md).
+5. For hub topology and how the management plane scales, read [10-fleet-management-architecture.md](10-fleet-management-architecture.md).
+6. For the Kubernetes custom resources each vendor uses for membership, lifecycle, policy, and app delivery, read [13-fleet-management-crds.md](13-fleet-management-crds.md).
+7. Read the shortlisted platforms under [06-platform-deep-dives/](06-platform-deep-dives/).
+8. Choosing how Kubernetes is packaged (k3s, RKE2, Talos, or kubeadm): [14-kubernetes-flavors-distros.md](14-kubernetes-flavors-distros.md).
+9. AI and GPU platforms, confidential computing, and pod sandboxing: [15-agentic-ai-confidential-sandboxing.md](15-agentic-ai-confidential-sandboxing.md).
+10. One cluster of about 2,000 nodes, either bare-metal servers or VMs on AHV, KVM, or EC2: [16-networking-2000-node-cluster.md](16-networking-2000-node-cluster.md).
+11. Check unpublished limits with a vendor proof of concept before committing capital or operating spend.
