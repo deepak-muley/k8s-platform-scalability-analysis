@@ -55,16 +55,22 @@
 
 Primary write-up in this pack: [11-prism-central-tshirt-sizing.md](11-prism-central-tshirt-sizing.md).
 
-- [X-Small Prism Central (Tech Center)](https://www.nutanix.com/tech-center/blog/introducing-x-small-prism-central-a-low-footprint-option-for-smaller-environments) — 4 vCPU / 18 GiB / 100 GiB; entity limits; unsupported features.
+- [X-Small Prism Central (Tech Center)](https://www.nutanix.com/tech-center/blog/introducing-x-small-prism-central-a-low-footprint-option-for-smaller-environments) — 4 vCPU / 18 GiB / 100 GiB; ≤5 clusters; upsize by contacting Support; direct resource add/remove not recommended.
+- [Prism Central Infrastructure Guide, pc.2024.1 (public PDF, 22 May 2024)](https://www.nutanix.com/content/dam/nutanix/documents/certifications/prism-central-infrastructure.pdf) — XS ≤5 clusters and no scale-out; scale-up via Support; **200-cluster** cap from PC 2022.9 (KB-13272); unregister is not a supported workflow; 90-day (Small/Large/XL) vs 2-hour (XS) metric sync on register. Used for the 5 PE → ~105 PE transition in [11-prism-central-tshirt-sizing.md](11-prism-central-tshirt-sizing.md).
 - [Nutanix Prism product page](https://www.nutanix.com/en_gb/products/prism) — x-small→x-large; 1-VM vs 3-VM scale-out.
 - [Flow Virtual Networking on AHV (Nutanix.dev)](https://www.nutanix.dev/enabling-nutanix-flow-virtual-networking-on-ahv/) — XL 14 vCPU / 60 GB / 2.5 TB; 3-node recommendation.
 - [pc.2024.3.1.2 community notes](https://next.nutanix.com/product-updates/prism-central-pc-2024-3-1-2-44513) — IO memory adders; clarified scale guidance.
 - [PC resource requirements / NCC check (community → KB-8932)](https://next.nutanix.com/intelligent-operations-26/resource-requirements-for-prism-central-38237)
 - [Scale-out Prism Central (community)](https://next.nutanix.com/how-it-works-22/scaling-out-prism-central-37451)
+- [Small→Large is not Scale Out (community, May 2023)](https://next.nutanix.com/intelligent-operations-26/scaling-out-prism-central-from-small-to-large-or-from-small-to-x-large-41905) — accepted answer: Support; no public doc for a class change.
+- [Convert Prism Central size (community, Jul 2025)](https://next.nutanix.com/installation-configuration-23/convert-prism-central-size-44650) — no in-product class change; product text quoted there says contact Support to convert Small→Large for Intelligent Operations + Self-Service or DRaaS.
+- [Scale-in 3→1 (community, May 2026)](https://next.nutanix.com/installation-configuration-23/can-i-scale-in-prism-central-deployment-45602) — not possible; delete PC and redeploy, with a support case.
 - Portal (login): [Prism Central Guide](https://portal.nutanix.com/page/documents/details?targetId=Prism-Central-Guide-vpc_2024_3%3Amul-prism-central-install-c.html), Configuration Maximums, [TN-2128 Management Plane Maximums](https://portal.nutanix.com/page/documents/solutions/details?targetId=TN-2128-Nutanix-Maximums-Management-Plane%3ATN-2128-Nutanix-Maximums-Management-Plane)
-- Secondary mirror: [OVHcloud PC Small/Large/XL footprints](https://docs.ovhcloud.com/en/guides/hosted-private-cloud/nutanix-on-ovhcloud/prism-central-expansion)
+- Partner procedure: [OVHcloud — replace Small with 3-VM X-Large](https://docs.ovhcloud.com/en/guides/hosted-private-cloud/nutanix-on-ovhcloud/prism-central-expansion) (updated 25 Nov 2026; BYOL). Also the public Small/Large/XL per-VM footprints.
+- Secondary, **not re-verified on the portal:** [PC 2024.1 Small maximums](https://liberation-of-se-like-slaves.net/nutanix-maximum-values/) — 10 clusters single-VM, 20 on 3-VM. Large/XL cluster caps are not in this post. Do not treat as Configuration Maximums.
 - **Local readable (NKP↔PC gates only):** `/Users/deepak/Downloads/Nutanix-Kubernetes-Platform-v2_17.pdf` pp. 54, 802–817 — Marketplace ≠ XS PC; no dual-stack PC; credentials/roles/resource prep. **No PC t-shirt CPU/RAM/disk tables in this PDF.**
 - **Local intended for PC maximums (unread):** `/Users/deepak/Documents/Nutanix-Public-Docs` — TCC-blocked; when readable search Prism Central Guide / Configuration Maximums / TN-2128 / PC resource profiles.
+
 ## SUSE Rancher
 
 - [Rancher Manager installation requirements (latest / v2.14)](https://documentation.suse.com/cloudnative/rancher-manager/latest/en/installation-and-upgrade/requirements/requirements.html) — Small/Medium/Large **150/300/500** cluster sizing table; notes **Rancher Prime Hosted** separately from self-managed upstream sizing.
@@ -169,7 +175,7 @@ Primary write-up: [15-agentic-ai-confidential-sandboxing.md](15-agentic-ai-confi
 
 ## Large-cluster networking (one 2,000-node cluster)
 
-Full write-up: [networking/](networking/README.md). Concepts are in [01-data-center-concepts.md](networking/01-data-center-concepts.md). The bare-metal design and the primary citations are in [02-bare-metal-2000-nodes.md](networking/02-bare-metal-2000-nodes.md). Virtual machines are in [03-virtual-nodes.md](networking/03-virtual-nodes.md). Snapshot **November 2026**.
+Full write-up: [networking/](networking/README.md). Concepts are in [01-data-center-concepts.md](networking/01-data-center-concepts.md). The bare-metal design and the primary citations are in [02-bare-metal-2000-nodes.md](networking/02-bare-metal-2000-nodes.md). Virtual machines are in [03-virtual-nodes.md](networking/03-virtual-nodes.md). The Cluster API manifest for Nutanix is in [04-capx-2000-nodes.md](networking/04-capx-2000-nodes.md). The CAREN topology Cluster is in [05-caren-2000-nodes.md](networking/05-caren-2000-nodes.md). Management-cluster reconcile limits are in [06-capi-scale-2000-nodes.md](networking/06-capi-scale-2000-nodes.md). Snapshot **November 2026**.
 
 - [Considerations for large clusters](https://kubernetes.io/docs/setup/best-practices/cluster-large/) — v1.37 envelope: 5,000 nodes, 110 pods/node, 150,000 pods, 300,000 containers.
 - [SIG-Scalability thresholds](https://github.com/kubernetes/community/blob/main/sig-scalability/configs-and-limits/thresholds.md) — 10,000 Services and 250 endpoints/Service at the large-cluster envelope.
@@ -179,6 +185,12 @@ Full write-up: [networking/](networking/README.md). Concepts are in [01-data-cen
 - [Cluster Networking 101](https://collabnix.github.io/kubelabs/ClusterNetworking101/) — Kubelabs walkthrough of the Kubernetes networking model and CNI IP ranges.
 - [Cilium routing](https://docs.cilium.io/en/stable/network/concepts/routing/) and [AWS ENI IPAM](https://docs.cilium.io/en/stable/network/concepts/ipam/eni/) — tunnel versus native routing when the 2,000 nodes are VMs.
 - [Nutanix Flow Virtual Networking](https://www.nutanix.dev/enabling-nutanix-flow-virtual-networking-on-ahv/) — AHV overlay (Geneve) under those VMs. The VLAN-backed alternative is also covered in the networking doc.
+- [CAPX v1.10 getting started](https://opendocs.nutanix.com/capx/v1.10.x/getting_started/) and [cluster-api-provider-nutanix v1.10.4](https://github.com/nutanix-cloud-native/cluster-api-provider-nutanix) — `NutanixMachine.spec.subnet` is the NIC list (`maxItems: 32` in the CRD). A 2,000-node AHV cluster uses one failure domain per VLAN.
+- [cluster-api-runtime-extensions-nutanix v0.41.10](https://github.com/nutanix-cloud-native/cluster-api-runtime-extensions-nutanix) — NKP's topology `Cluster`. Worker count is the sum of `spec.topology.workers.machineDeployments[].replicas`. `machineDetails.subnets` is capped at 16.
+- [Cluster API v1.13.1](https://github.com/kubernetes-sigs/cluster-api/blob/v1.13.1/main.go) and [v1.10.4](https://github.com/kubernetes-sigs/cluster-api/blob/v1.10.4/main.go) controller flags — concurrency and client QPS differ between the release CAPX v1.10.4 is built against and the release CAREN v0.41.10 is built against. Write-up: [06-capi-scale-2000-nodes.md](networking/06-capi-scale-2000-nodes.md).
+- [CAPX v1.10.4 `main.go`](https://github.com/nutanix-cloud-native/cluster-api-provider-nutanix/blob/v1.10.4/main.go) — `--max-concurrent-reconciles` defaults to 10 and is applied. `--rate-limiter-qps` is parsed and not passed to the controllers. The running limiter is 10 QPS and a bucket of 100.
+- [MachinePool](https://cluster-api.sigs.k8s.io/tasks/experimental-features/machine-pools), [controller tuning](https://cluster-api.sigs.k8s.io/developer/core/tuning.html), [healthchecking](https://cluster-api.sigs.k8s.io/tasks/automated-machine-management/healthchecking), [autoscaling](https://cluster-api.sigs.k8s.io/tasks/automated-machine-management/autoscaling) — Cluster API book pages used for pool support, when to change flags, MachineHealthCheck, and the autoscaler annotations.
+- [kube-vip architecture](https://kube-vip.io/docs/about/architecture/) and [flags](https://kube-vip.io/docs/installation/flags/) — `lb_enable` builds an IPVS service for the control-plane VIP. The default `lb_fwdmethod` is `local`, which only backends an address present on the leader. [BGP health check](https://kube-vip.io/docs/usage/bgp-health-check/) covers ECMP when every control-plane node advertises the VIP.
 
 ---
 

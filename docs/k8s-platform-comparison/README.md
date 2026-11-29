@@ -82,6 +82,9 @@ docs/k8s-platform-comparison/
     01-data-center-concepts.md
     02-bare-metal-2000-nodes.md
     03-virtual-nodes.md
+    04-capx-2000-nodes.md          ← Cluster API / CAPX for the 2,000 AHV VMs
+    05-caren-2000-nodes.md         ← one topology Cluster, the NKP / CAREN path
+    06-capi-scale-2000-nodes.md    ← management-cluster reconcile limits at 2,000 nodes
   sources.md
 ```
 
@@ -98,5 +101,5 @@ docs/k8s-platform-comparison/
 7. Read the shortlisted platforms under [06-platform-deep-dives/](06-platform-deep-dives/).
 8. Choosing how Kubernetes is packaged (k3s, RKE2, Talos, or kubeadm): [14-kubernetes-flavors-distros.md](14-kubernetes-flavors-distros.md).
 9. AI and GPU platforms, confidential computing, and pod sandboxing: [15-agentic-ai-confidential-sandboxing.md](15-agentic-ai-confidential-sandboxing.md).
-10. One cluster of about 2,000 nodes. Read [networking/01-data-center-concepts.md](networking/01-data-center-concepts.md) for VLAN, VXLAN, and leaf-spine, then [networking/02-bare-metal-2000-nodes.md](networking/02-bare-metal-2000-nodes.md) for bare metal, or [networking/03-virtual-nodes.md](networking/03-virtual-nodes.md) for VMs on AHV, KVM, or EC2.
+10. One cluster of about 2,000 nodes. Read [networking/01-data-center-concepts.md](networking/01-data-center-concepts.md) for VLAN, VXLAN, and leaf-spine, then [networking/02-bare-metal-2000-nodes.md](networking/02-bare-metal-2000-nodes.md) for bare metal, or [networking/03-virtual-nodes.md](networking/03-virtual-nodes.md) for VMs on AHV, KVM, or EC2. The Cluster API manifest for the Nutanix case is [networking/04-capx-2000-nodes.md](networking/04-capx-2000-nodes.md). The single topology `Cluster` NKP applies through CAREN is [networking/05-caren-2000-nodes.md](networking/05-caren-2000-nodes.md). How that management cluster reconciles 2,000 machines is [networking/06-capi-scale-2000-nodes.md](networking/06-capi-scale-2000-nodes.md).
 11. Check unpublished limits with a vendor proof of concept before committing capital or operating spend.

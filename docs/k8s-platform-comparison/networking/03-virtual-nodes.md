@@ -27,9 +27,128 @@ The physical network no longer has 2,000 server cables.
 
 - A leaf switch port connects to a **host**, not to a VM. If each host runs 20 node VMs, 2,000 VMs are 100 hosts. Those 100 hosts are what you count for rack space and switch ports. The VM size sets the density. A 4 vCPU VM packs more nodes onto a host than a 16 vCPU VM. A GPU VM often packs one or two per host, which brings the host count back toward the bare-metal rack count.
 - The node IP comes from the platform address pool (a Prism subnet, a KVM bridge subnet, or an AWS subnet). It is not a `/32` loopback you assign on the server. That node subnet must not overlap `10.80.0.0/12` or `10.65.0.0/16`.
-- A `/21` holds 2,048 addresses. After the gateway and the addresses a cloud subnet reserves, it does not leave a useful spare for 2,000 VMs. Use a `/20`, or several smaller subnets.
+- A `/21` holds 2,048 addresses. After the gateway and the addresses a cloud subnet reserves, it does not leave a useful spare for 2,000 VMs. Use a `/20`, or several smaller subnets. One worked example of several subnets is [VLAN blocks that add up to 2,000 VMs](#vlan-blocks-that-add-up-to-2000-vms).
 - A VM does not have its own BMC cable. The host still has a BMC, on the out-of-band network, and you still want that network separate from VM traffic. The VM console is Prism, the KVM host, or the EC2 serial console.
 - The failure domain you plan for is the host. Losing one host takes every VM on it. The five control-plane VMs go on five hosts. On EC2, spread them across availability zones.
+
+### VLAN blocks that add up to 2,000 VMs
+
+The pod block and the Service block do not change because the node is a VM. Those two bars are drawn in [How the blocks add up to 2,000 nodes](02-bare-metal-2000-nodes.md#how-the-blocks-add-up-to-2000-nodes). This section replaces only the node-address bar.
+
+The linked [subnet calculator](https://www.davidc.net/sites/default/subnets/subnets.html?network=10.233.64.0&mask=18&division=127.f399c9c4e9c4e462f9c4e462f4627231) splits `10.233.64.0/18` into 64 equal `/24` blocks, `10.233.64.0/24` through `10.233.127.0/24`. This example uses that split as the addresses of the virtual machines and their hosts. Confirm `10.233.64.0/18` is free in the company before using it. It sits outside `10.64.0.0/11`, so it does not collide with the pod `/12` or the Service `/16`.
+
+```text
+10.233.64.0/18
+
+[ workers 10.233.64.0/21 ][ unused ][ hosts ][ cp ][ unused ]
+  2,000 node VMs              100      5
+```
+
+| Group | Block | Range | What is in it |
+| --- | --- | --- | --- |
+| Workers | `10.233.64.0/21` | `10.233.64.0`–`10.233.71.255` | 2,048 addresses, 2,046 host addresses. Gateway `10.233.64.1`. 2,000 node VMs. Prism's DHCP server address stays out of the VM pool |
+| Hosts | `10.233.114.0/24` | `10.233.114.0`–`10.233.114.255` | 100 hypervisors, `.10`–`.109`, at the example density of 20 VMs per host |
+| Control plane | `10.233.115.0/24` | `10.233.115.0`–`10.233.115.255` | 5 control-plane VMs. API address `10.233.115.5` stays out of the IPAM pool |
+| Empty | the rest of `10.233.64.0/18` | `10.233.72.0`–`10.233.113.255` and `10.233.116.0`–`10.233.127.255` | Unused |
+| Total node VMs | | | 2,000 workers, plus 5 control-plane VMs |
+
+One worker subnet is one VLAN and one broadcast domain of 2,000 VM MAC addresses. That is the layout the Cluster API pages use, because one `MachineDeployment` places every replica on one subnet and `replicas` has no cap below 2,000. Splitting this `/21` into many smaller VLANs is a broadcast-domain choice. Each extra VLAN is another `MachineDeployment`.
+
+The bare-metal `/26` per rack is a route, and the servers are not on a VLAN together. The rack design is still 50 groups of 40. That count is the server and switch layout, and it is not a MachineDeployment size.
+
+**What one VM contains.** The first worker VM is `10.233.64.10`. That address is one of the 2,000. Its pods and its Services are the same blocks as the bare-metal server.
+
+```text
+first node VM
+
+node VM address           pod block for this VM only            Service block (the whole cluster)
+[ 10.233.64.10/21 ]       [ 10.80.0.0 – 10.80.0.255 ]           [ 10.65.0.0 – 10.65.255.255 ]
+  on the worker VLAN        up to 110 pods                        ClusterIPs, shared by every node
+  1 of 2,000
+
+host that runs this VM: 10.233.114.10/24 on the host VLAN
+BMC: on that host, on 172.20.0.0/16. The VM has no BMC address
+```
+
+| Block | Example | How many | Where it lives |
+| --- | --- | --- | --- |
+| Node VM | `10.233.64.10/21` | 1 per VM. 2,000 in the cluster, all on `10.233.64.0/21` | On the worker VLAN. With Cilium's VXLAN tunnel, the leaf switches see this address and the VM MAC. They do not see the pod addresses |
+| Pods | `10.80.0.0/24` | 256 addresses, at most 110 used for pods. The next VM gets the next free `/24` from `10.80.0.0/12` | Inside the Cilium tunnel (UDP 8472) in the usual VM layout. The VLAN does not contain these addresses |
+| Services | `10.65.0.0/16` | 65,536 ClusterIPs for the whole cluster | Rewritten to a pod address on the source VM. The VLAN has no Service subnet |
+| Host | `10.233.114.10/24` | 100 in this example, one per hypervisor | The host VLAN, `10.233.114.0/24`. A host is not one of the 2,000 Kubernetes nodes |
+| BMC | one address in `172.20.0.0/16` | 1 per host, so about 100, not 2,000 | The out-of-band network of the physical host |
+
+On EC2 there is no VLAN tag to configure. Use the same arithmetic on a VPC subnet: one subnet whose usable addresses cover 2,000 instances, and keep `10.80.0.0/12` and `10.65.0.0/16` out of that subnet. A `/21` is 2,048 addresses. After the addresses the subnet reserves, 2,000 instances fit.
+
+The Cluster API objects that name this subnet are in [Cluster API on Nutanix for 2,000 nodes](04-capx-2000-nodes.md). One worker subnet is one `NutanixFailureDomain` and one `MachineDeployment` with `replicas: 2000`. The `subnet` list on a `NutanixMachine` is the VM's NIC list, at most 32 entries. A longer list adds NICs to each VM. Create the Prism subnet first, with the steps in [Creating the worker VLAN on AHV](#creating-the-worker-vlan-on-ahv). The YAML only stores the name `node-workers`.
+
+### Creating the worker VLAN on AHV
+
+AHV calls a guest network with address assignment a **managed network**. Managed means **IPAM** (IP address management) is on: Acropolis keeps the pool and answers DHCP for VM NICs on that VLAN. The DHCP replies stay inside the cluster. They do not come from a DHCP server on the physical network. IPAM is chosen when the network is created.
+
+The worker network is one VLAN, one prefix, and one pool of 2,000 addresses.
+
+| Field | Value |
+| --- | --- |
+| Name | `node-workers`. CAPX and CAREN look this name up in Prism |
+| VLAN ID | The tag the physical switches already trunk to the AHV hosts. The commands below use `100`. Replace `100` with that tag |
+| Gateway and prefix | `10.233.64.1/21`. Acropolis derives the network `10.233.64.0` and prefix `21` from this |
+| DHCP server address | `10.233.71.254`. Acropolis picks the last usable address of the prefix when you do not set one. Leave it out of the pool |
+| Pool | `10.233.64.10` through `10.233.71.217`. That range is 2,000 addresses. `.1` is the gateway. `.2`–`.9` stay free. `.218`–`.253` stay free |
+
+`acli` is the AHV command line. It runs on a Controller VM (CVM), the Nutanix VM that runs on each host. The [Nutanix Cloud Bible CLI page](https://www.nutanixbible.com/19b-cli.html) (PC 7.5 / AOS 7.5) shows `net.create` with `ip_config=<gateway>/<prefix>` and `net.add_dhcp_pool` with `start` and `end`. Run `acli net.create --help` on the CVM and follow that help if a flag differs.
+
+```shell
+acli net.create node-workers vlan=100 ip_config=10.233.64.1/21
+acli net.add_dhcp_pool node-workers start=10.233.64.10 end=10.233.71.217
+```
+
+The same dialog in Prism Element is **Network Configuration**, then **Create Network**, with IP address management enabled and one pool of those two addresses. The network name has to be `node-workers`.
+
+The control-plane subnet is the same kind of object with a small pool. The API address `10.233.115.5` stays outside the pool, because kube-vip claims it with ARP and Prism must not give it to a VM.
+
+```shell
+acli net.create node-vlan-cp vlan=101 ip_config=10.233.115.1/24
+acli net.add_dhcp_pool node-vlan-cp start=10.233.115.10 end=10.233.115.14
+```
+
+`10.233.115.10`–`10.233.115.14` is five addresses, one per control-plane VM, when one Prism Element owns the VLAN. `10.233.115.254` is the DHCP server address Acropolis reserves on a `/24`. VLAN `101` is a placeholder, the same way `100` is. When the control plane spans `pe-1` through `pe-5`, each Prism Element gets one of those five addresses and none of the pools include `10.233.115.5`. AHV keeps each of those networks on its own Prism Element. The physical switches have to forward VLAN 101 between them, because the five addresses are one subnet. The split and the ping checks are in [How the five control-plane VMs reach each other](04-capx-2000-nodes.md#how-the-five-control-plane-vms-reach-each-other).
+
+### Checking the pool
+
+`acli net.get` reads the network back. For `node-workers` the fields that matter are:
+
+| Field | Expected |
+| --- | --- |
+| `identifier` | `100`, or whichever VLAN tag you passed |
+| `ip_config.network_address` | `10.233.64.0` |
+| `ip_config.prefix_length` | `21` |
+| `ip_config.route_list.gateway` | `10.233.64.1` |
+| `ip_config.dhcp_server_address` | `10.233.71.254` |
+| `ip_config.ip_pool_list` | start `10.233.64.10`, end `10.233.71.217` |
+
+```shell
+acli net.get node-workers
+acli net.get node-vlan-cp
+```
+
+On `node-vlan-cp`, confirm `10.233.115.5` is absent from `ip_pool_list`. A pool of `.10`–`.14` leaves it out.
+
+The pool length is `end − start + 1`. From `10.233.64.10` to `10.233.71.217` that difference is 2,000. Prism Element shows the same pool and a count of free addresses on the network page.
+
+Creating a NIC assigns an address from the pool immediately. This check uses one scratch VM and then deletes it.
+
+```shell
+acli vm.create pool-check
+acli vm.nic_create pool-check network=node-workers
+acli vm.nic_list pool-check
+acli net.list_vms node-workers
+acli vm.delete pool-check
+```
+
+`vm.nic_list` prints an IP in `10.233.64.10`–`10.233.71.217` and the network name `node-workers`. `net.list_vms` prints that same NIC while the VM exists. After `vm.delete`, the address returns to the pool.
+
+Those commands prove Acropolis has the pool and will hand addresses out. They do not prove the physical switches carry VLAN 100. Power the scratch VM on before deleting it, give it the address Acropolis assigned, and ping `10.233.64.1` from the guest. A reply means the host NIC, the switch trunk, and the gateway are on that VLAN. No reply means the pool is fine and the path from the host to the gateway is not. The AHV host addresses in `10.233.114.0/24` are configured on the hosts. They are not this guest pool.
 
 ### Two networks, one in front of the other
 

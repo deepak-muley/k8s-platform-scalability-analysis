@@ -2,7 +2,7 @@
 
 **Audience:** platform architects sizing Nutanix Cloud Infrastructure (NCI) management. NCI, t-shirt size, and the other short names are defined in the [glossary](glossary.md).  
 **Scope:** how Prism Central **t-shirt sizes** (X-Small / Small / Large / X-Large) work in general—resource footprints, scale drivers, scale-out vs size-up, and why this is **not** NKP management-cluster sizing.  
-**Snapshot:** August 2026. Exact entity maximums move with PC/AOS release—always re-check **Configuration Maximums** + the Prism Central Guide for your target version on the [Nutanix Support Portal](https://portal.nutanix.com/).
+**Snapshot:** August 2026. Size-class transition (about 5 Prism Elements → about 105) re-checked **28 Nov 2026**; see [Resize / scale-up paths](#resize--scale-up-paths). Exact entity maximums move with PC/AOS release—always re-check **Configuration Maximums** + the Prism Central Guide for your target version on the [Nutanix Support Portal](https://portal.nutanix.com/).
 
 **Local docs note (Aug 9, 2026 re-check):** `/Users/deepak/Documents/Nutanix-Public-Docs` **exists** (`stat` succeeds; directory `nlink=9`, mtime Aug 9 2026) but **listing and reads fail** with macOS TCC (`Operation not permitted` / `PermissionError`) even with sandbox disabled, Finder AppleEvents, and `cp`/`ditto`. No files from that tree could be opened. Authoritative **PC t-shirt footprints / entity max tables** below therefore remain from **public Nutanix / partner / community** sources; portal Configuration Maximums / TN-2128 stay the place to refresh versioned numbers. A **readable** local sibling used for NKP↔PC gates: `~/Downloads/Nutanix-Kubernetes-Platform-v2_17.pdf` (NKP 2.17 User Guide).
 
@@ -19,6 +19,8 @@
 | **Don’t pick “Medium”** | Current public deploy wizards use **XS / Small / Large / X-Large**—not a Medium class. |
 
 **Also size for features, not only VM count:** enabling NCM (Self-Service / Intelligent Ops), DR, Flow Security, Marketplace, Objects, etc. adds **resource profiles / memory** on top of the base t-shirt. Undersizing surfaces as NCC `pc_vm_resource_resize_check` / “Configured resource for the Prism Central VM is inadequate,” slow UI/API, or unsupported configs if entity limits are exceeded.
+
+**Growing past the size you deployed:** Scale Out PC stays on the same t-shirt. A jump such as 5 Prism Elements to about 105 is a size-class change, and the published path is a Nutanix Support case. Detail and sources: [Resize / scale-up paths](#resize--scale-up-paths).
 
 **NKP:** PC t-shirt size and **NKP management-cluster** CPU/memory requests are **separate planes**. Do not size one from the other.
 
@@ -129,14 +131,45 @@ Exceeding XS limits ⇒ **unsupported** configuration and possibly unexpected PC
 
 ## Resize / scale-up paths
 
-| Path | What it does | Constraints |
-| --- | --- | --- |
-| **Scale-out PC (1 → 3 VMs)** | Same t-shirt, more VMs: capacity + **n+1** fault tolerance | **Not** for X-Small. Irreversible (cannot shrink back to 1 VM). Deleting a PC VM risks data loss. AHV/ESXi. Needs reachable gateway, unique IPs, VIP for many modern features. |
-| **Size-up t-shirt (e.g. Small → Large/XL, XS → Small+)** | Moves to a larger resource **class** | **Not** a simple “edit vCPU in PE and done” supported path for class changes. X-Small upsizing: contact **Nutanix Support** (self-serve called out as forthcoming in the XS blog). Community guidance often: **new PC at target size + migrate / re-register**, or Support-assisted conversion. |
-| **Manual vCPU/RAM bump** | Sometimes used to satisfy NCC resource checks for **enabled services** | Must land on a **supported** profile for your PC version/features. Blind oversizing outside documented profiles can be **unsupported**. Power off / service stop procedures are sensitive—prefer Support/KB. |
-| **Redeploy XL (or other) + re-register PE** | Clean way to change class when in-place isn’t available | Service interruption for PC-dependent features; license unregister/re-register considerations in some environments (e.g. BYOL partner docs). |
+Two different operations. **Scale Out PC** keeps the current t-shirt and turns one PC VM into three (plus a virtual IP): more capacity and n+1 at that same size. A **size-class change** (X-Small or Small → Large or X-Large) moves to a larger resource class and a higher entity ceiling. Scale-out leaves the class unchanged. There is still no public self-serve wizard that changes class (re-checked 28 Nov 2026).
 
-**Practical planning:** if you know you will need **Flow Virtual Networking**, start at **X-Large (preferably 3-node)** rather than planning a later Small→XL conversion. Scale-out **does not** change Small→XL; it only multiplies the current size.
+| Path | What it does | Evidence |
+| --- | --- | --- |
+| **Scale-out PC (1 → 3 VMs)** | Same t-shirt, two more VMs, VIP. Capacity + **n+1**. UI: Prism Central Management → **Scale Out PC**. | [Prism Central Infrastructure Guide, pc.2024.1](https://www.nutanix.com/content/dam/nutanix/documents/certifications/prism-central-infrastructure.pdf) (22 May 2024), “Expanding (Scale Out) Prism Central”. **Unavailable on X-Small** (same guide; [X-Small Tech Center](https://www.nutanix.com/tech-center/blog/introducing-x-small-prism-central-a-low-footprint-option-for-smaller-environments)). One-way: a [May 2026 community thread](https://next.nutanix.com/installation-configuration-23/can-i-scale-in-prism-central-deployment-45602) says 3 → 1 is not a product operation (delete PC and start over, with a support case). |
+| **Size-class change** | Larger class (X-Small/Small → Large or X-Large). | Published path is **contact Nutanix Support**. X-Small Tech Center: expand XS “by contacting Nutanix Support”; “a self-serve option will be made available in forthcoming releases”; “not recommended to directly add or remove resources.” Infrastructure Guide, X-Small limitations: past the recommended clusters/hosts/VMs is an **unsupported configuration**; “scale up to small, large, or x-large… contact Nutanix Support.” Same sentence for enabling features XS cannot run. |
+| **Manual vCPU/RAM bump** | Can satisfy NCC `pc_vm_resource_resize_check` when the VM is simply short of the profile for features already allowed on that class. | Does **not** change class. July 2025 thread below: CPU/RAM were already raised and the inadequate-resources alert remained, because Intelligent Operations + Self-Service or DRaaS is unsupported on Small. Portal KB `kA00e000000CvAnCAK` (cited, not opened here) is a resource update that stops the PC cluster service; PE keeps managing VMs during that stop. |
+| **New PC at the target size, then move registrations** | Field and partner path when Support is not doing an in-place conversion. | See the worked example. The Infrastructure Guide still says unregister is **not a supported workflow**. |
+
+**Practical planning:** if you know you will need **Flow Virtual Networking**, start at **X-Large (preferably 3-node)**. Flow VN requires X-Large, and a later Small→XL move is a Support conversion or a redeploy. Scale-out after that only multiplies the X-Large.
+
+### Worked example: 5 Prism Elements, then about 105
+
+“5 PE managed by one PC, later add 100” is a **size-class** problem. Each new cluster is another Prism Element. The t-shirt that has to change is Prism Central’s. Guest VMs keep running on the Prism Elements while PC is converted; features that live on PC (RBAC as enforced there, Calm / Self-Service, Flow, DR, categories and policies) stop or lose configuration for the duration.
+
+**Where 5 and 105 sit**
+
+| Ceiling | Number | Source | What it means for this example |
+| --- | --- | --- | --- |
+| X-Small clusters | **5** (also ≤50 hosts, ≤500 VMs, ≤5 concurrent users) | X-Small Tech Center; Infrastructure Guide pc.2024.1, “X-Small Prism Central” (“five or fewer clusters”) | A PC that was sized exactly for 5 clusters is already at the published XS limit. Cluster 6 on that PC is an unsupported configuration. The guide’s remedy is scale up, via Support. |
+| Product-wide clusters | **200** on PC **2022.9 and later** (earlier releases: 400). Pre-upgrade check blocks an upgrade above 200. | Infrastructure Guide, “Prism Central Upgrade Limitations”; KB-13272 | About **105** clusters is inside this product cap. |
+| Small clusters | **10** single-VM, **20** on 3-VM scale-out (PC 2024.1; same poster says these match PC 2022.6). Also 2,500 / 5,000 guest VMs, 200 / 400 nodes. | [Secondary write-up, 28 Jul 2024](https://liberation-of-se-like-slaves.net/nutanix-maximum-values/), citing portal Configuration Maximums. **Not re-opened on the portal for this note.** Large / X-Large cluster caps are absent there. | If those Small figures hold for your version, 105 clusters does not fit Small even after scale-out. Target class is Large or X-Large. Confirm in Configuration Maximums / TN-2128 before design lock. Hosts, powered-on VMs, and vDisks can force a larger class even when the cluster count fits. |
+
+A PC that is already Small, with only 5 of its clusters registered, can take more clusters by ordinary registration until that size’s cluster / host / VM cap. Scale-out (1 → 3 Small) is the self-serve step that raises capacity **inside Small**. It does not create a Large or X-Large. Past Small’s cap, the same Support conversion applies.
+
+**What admins do**
+
+1. **Open a Nutanix Support case to convert the size class.** That is the procedure named by the X-Small Tech Center post, by the pc.2024.1 Infrastructure Guide, and by the product text a customer quoted on [23 Jul 2025](https://next.nutanix.com/installation-configuration-23/convert-prism-central-size-44650): “Enabling one or more Intelligent Operations features and Self-Service or DRaaS is NOT SUPPORTED on Small Prism Central. If you want to enable this combination, convert to Large Prism Central. Please contact Nutanix support to assist with converting PC to Large instance.” A second portal KB cited in that thread (`kA0VO0000005eXt0AI`) also ends at Support. The Vanguard reply on the thread: Community Edition, delete and reinstall at the right size; production, Support does the conversion.
+2. **Scale Out PC only after the new class exists.** On the replacement Large or X-Large, Prism Central Management → **Scale Out PC** is the supported 1 → 3 step. It adds two VMs of that same size. It does not change class, and it does not shrink back to one VM.
+3. **If the conversion is a new PC, move registrations with the guide’s warning in force.** A cluster registers to one PC at a time (Infrastructure Guide, “Registering or Unregistering a Cluster”). The same guide’s unregister section:
+
+   > Unregistering a cluster from Prism Central is not a supported workflow. The unregistered cluster might be disallowed for re-registration with a Prism Central instance.
+
+   The UI unregister action is removed. The commands the guide still prints, for people who proceed anyway, are CVM `ncli multicluster remove-from-multicluster`, then `unregistration_cleanup.py` on the PC VM and again on the CVM. Skipping the cleanup script leaves artifacts pointing at entities the cluster no longer manages. Unregister drops PC-owned configuration. The guide’s table (and KBs it names) says: remove Leap / DR config first (KB 12749; do not unregister while AHV synchronous stretch exists); disable Flow Networking first (KB 12449); Calm cleanup needs Support; Prism Self Service changes are lost (KB 4944); do not unregister a cluster that hosts NKE. The marked answer on the July 2025 thread describes the field sequence around that: back up PC, deploy a new PC at the target size, unregister, re-register each PE, rebuild Calm / Flow / DR, then power off the old VM. Treat that sequence as community practice. The guide’s “not a supported workflow” caution is why production conversions go through Support.
+4. **Partner-documented destroy-and-redeploy (BYOL).** [OVHcloud’s replacement guide](https://docs.ovhcloud.com/en/guides/hosted-private-cloud/nutanix-on-ovhcloud/prism-central-expansion) (updated 25 Nov 2026) is the public step list for replacing a single Small PC with a 3-VM X-Large, for customers who bring their own license. Order: unregister the PC license on the Nutanix portal; `ncli multicluster remove-from-multicluster`; `acli vm.delete` the old PC VM; deploy X-Large (14 vCPU, 60 GB, 2.5 TB) via the v3 `prism_central` API; re-register the Prism Element; then **Scale Out PC** to three VMs and point the load balancer at the new virtual IP. The Nutanix cluster stays up. Features that require PC are removed for the operation. OVH tells non-BYOL customers to call OVH support instead of following the guide. This is a hoster’s procedure for one license model, not a Nutanix-general in-place resize.
+
+**Registration load after the new PC exists.** On Small, Large, and X-Large, registering a cluster syncs **90 days** of metrics. On X-Small the sync is **2 hours** (Infrastructure Guide, registration notes). Attaching about 100 clusters is that 90-day sync, repeated, on top of the size change. A separate scale limit from pc.2024.3 notes: keep PE↔PC RTT under 150 ms.
+
+**Evidence not used for the cluster caps.** A third-party “Prism Central at Scale” page publishes Small 25 / Large 75 / X-Large 150 clusters. Those figures disagree with the portal-citing Small numbers above (10 / 20) and are not copied into the tables here. Per-size Large and X-Large cluster, host, VM, vDisk, and concurrent-user tables remain portal Configuration Maximums / TN-2128.
 
 ---
 
@@ -231,18 +264,23 @@ See also: [NKP deep dive](06-platform-deep-dives/nkp.md) · [fleet management ar
 | X-Small PC introduction (resources + entity limits + unsupported features) | https://www.nutanix.com/tech-center/blog/introducing-x-small-prism-central-a-low-footprint-option-for-smaller-environments |
 | Prism product page (x-small→x-large; 1-VM vs 3-VM) | https://www.nutanix.com/en_gb/products/prism |
 | Flow Virtual Networking enablement (XL 14/60/2.5TB; 3-node recommendation) | https://www.nutanix.dev/enabling-nutanix-flow-virtual-networking-on-ahv/ |
+| Prism Central Infrastructure Guide, pc.2024.1 (22 May 2024) — public PDF. X-Small = ≤5 clusters; scale-out unsupported on XS; scale-up via Support; product cap **200 clusters** from PC 2022.9 (KB-13272); unregister “not a supported workflow”; 90-day vs 2-hour metric sync | https://www.nutanix.com/content/dam/nutanix/documents/certifications/prism-central-infrastructure.pdf |
 | Prism Central Guide — install (portal; versioned) | https://portal.nutanix.com/page/documents/details?targetId=Prism-Central-Guide-vpc_2024_3%3Amul-prism-central-install-c.html |
 | Configuration Maximums (portal) | https://portal.nutanix.com/ (Documentation → Configuration Maximums) |
 | TN-2128 Management Plane Maximums (portal) | https://portal.nutanix.com/page/documents/solutions/details?targetId=TN-2128-Nutanix-Maximums-Management-Plane%3ATN-2128-Nutanix-Maximums-Management-Plane |
 | PC resource / NCC check (community → KB-8932) | https://next.nutanix.com/intelligent-operations-26/resource-requirements-for-prism-central-38237 |
 | Scale-out overview (community) | https://next.nutanix.com/how-it-works-22/scaling-out-prism-central-37451 |
+| Small→Large is not Scale Out; “no documentation”, Support helps (May 2023) | https://next.nutanix.com/intelligent-operations-26/scaling-out-prism-central-from-small-to-large-or-from-small-to-x-large-41905 |
+| Convert PC size: no in-product class change; product text says contact Support to convert Small→Large (Jul 2025) | https://next.nutanix.com/installation-configuration-23/convert-prism-central-size-44650 |
+| Scale-in 3→1 not possible; delete PC and start over (May 2026) | https://next.nutanix.com/installation-configuration-23/can-i-scale-in-prism-central-deployment-45602 |
 | pc.2024.3.1.2 notes (IO memory adders, scale guidance) | https://next.nutanix.com/product-updates/prism-central-pc-2024-3-1-2-44513 |
 
 ### Secondary mirrors (useful when portal is gated)
 
 | Resource | URL |
 | --- | --- |
-| OVHcloud — PC Small/Large/XL footprints + redeploy/scale-out | https://docs.ovhcloud.com/en/guides/hosted-private-cloud/nutanix-on-ovhcloud/prism-central-expansion |
+| OVHcloud — replace single Small with 3-VM X-Large (BYOL): unregister license, delete PC VM, deploy XL, re-register, then Scale Out. Updated 25 Nov 2026 | https://docs.ovhcloud.com/en/guides/hosted-private-cloud/nutanix-on-ovhcloud/prism-central-expansion |
+| Secondary citation of portal Configuration Maximums, PC 2024.1 Small only (10 clusters single-VM, 20 on 3-VM). Not re-verified on the portal. Large/XL caps not in this post | https://liberation-of-se-like-slaves.net/nutanix-maximum-values/ |
 
 ### Related docs in this repo
 
@@ -256,7 +294,7 @@ See also: [NKP deep dive](06-platform-deep-dives/nkp.md) · [fleet management ar
 
 1. **Full Small / Large / X-Large entity tables** (clusters, hosts, powered-on VMs, vDisks, concurrent users) for **your** PC version — portal Configuration Maximums / TN-2128 (**still missing** from local Documents tree due to TCC).
 2. **Numeric resource profiles** for DR, Flow Security, Marketplace, Self-Service, Objects, Files on current PC — portal sizing topic / KB-16847 (and successors).
-3. **Supported in-place size-class conversion** procedure (Small→XL) — Support/KB; public self-serve path incomplete (XS blog promised future self-serve).
+3. **Supported in-place size-class conversion** procedure (Small→Large/XL, XS→larger) — still no public self-serve steps as of the 28 Nov 2026 re-check. The XS blog’s “forthcoming” self-serve was not in the pc.2024.1 Infrastructure Guide, the July 2025 convert thread, or the Nov 2026 OVH replacement guide. Admin path remains a **Support case**. Redeploy-and-reregister is what the OVH BYOL guide and the community thread describe, and the Infrastructure Guide still marks unregister as unsupported (re-registration may be disallowed). Large / X-Large **cluster** caps for “does 105 fit Large?” stay in portal Configuration Maximums.
 4. **Local `Nutanix-Public-Docs` inventory** — unblock macOS Full Disk Access (or copy the tree into the workspace / `~/Downloads`) and re-run; expected high-value names: Prism Central Guide, Configuration Maximums, TN-2128, PC install/sizing / resource-profile topics.
 5. **Minimum PC t-shirt for non-marketplace NKP install** — User Guide gates marketplace on ≠ XS but does not publish “CLI install requires Large/XL”; confirm against portal PC + NKP prerequisites for your versions.
 6. **NKP ↔ PC** co-sizing worksheets — not published as a single coupled calculator; size each plane independently, then validate AHV capacity for **both** PC VMs and NKP node VMs.

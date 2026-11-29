@@ -308,6 +308,81 @@ Pod blocks do not line up one rack at a time. Kubernetes allocates the next free
 
 The pod block is not configured in the installer. The CNI programs it after the node object exists.
 
+### How the blocks add up to 2,000 nodes
+
+The picture below is the same kind of split as a [visual subnet calculator](https://www.davidc.net/sites/default/subnets/subnets.html?network=10.233.64.0&mask=18&division=127.f399c9c4e9c4e462f9c4e462f4627231): one parent block, divided into equal child blocks, and each child given to a group. On bare metal the parent that holds the nodes is `10.64.0.0/20`, and the child is a `/26` per rack. The pod block and the Service block are different parents. They are drawn here so a node address is not mistaken for a pod address.
+
+`10.64.0.0/11` is the whole reservation (`10.64.0.0`–`10.95.255.255`). Each cell below is 1/32 of that `/11`.
+
+```text
+10.64.0.0/11
+[fabric][Svc][.............. reserved ..............][................ pods ................]
+ 10.64   10.65        10.66.0.0 – 10.79.255.255              10.80.0.0/12
+```
+
+| Cell | Block | What the addresses are |
+| --- | --- | --- |
+| fabric | `10.64.0.0/16`, and only the rows in the reservation table are used | Node loopbacks, switch loopbacks, point-to-point links, API and ingress VIPs, optional storage |
+| Svc | `10.65.0.0/16` | Service ClusterIPs. One pool for the whole cluster. A node does not receive a slice of it |
+| reserved | `10.66.0.0`–`10.79.255.255` | Empty. Left so another prefix can be added later |
+| pods | `10.80.0.0/12` | One `/24` per node. 4,096 slots, 2,000 of them filled |
+
+The fabric cell is the small one. A node is a single address. The pod cell is half the reservation because each of those nodes is handed 256 addresses.
+
+**Node groups.** `10.64.0.0/20` is 64 equal `/26` blocks (64 addresses each). Fifty of them are racks. Forty servers per rack is 2,000 nodes. The other 14 blocks stay empty for later racks.
+
+```text
+10.64.0.0/20     64 equal /26 blocks
+
+[R1][R2][R3] ... [R50][ spare ]
+ 40   40   40       40   14 blocks
+                 50 × 40 = 2,000 nodes
+```
+
+| Group | Block | Range | Nodes in this cluster |
+| --- | --- | --- | --- |
+| Rack 1 | `10.64.0.0/26` | `10.64.0.0`–`10.64.0.63` | 40 (`.1`–`.40`) |
+| Rack 2 | `10.64.0.64/26` | `10.64.0.64`–`10.64.0.127` | 40 |
+| Rack 3 | `10.64.0.128/26` | `10.64.0.128`–`10.64.0.191` | 40 |
+| Rack 50 | `10.64.12.64/26` | `10.64.12.64`–`10.64.12.127` | 40 |
+| Spare | the next 14 `/26`s, through `10.64.15.192/26` | inside `10.64.0.0/20` | 0 |
+| Total | | | 2,000 |
+
+A `/26` in this design is the route the leaf advertises for that rack. The 40 servers are routers with `/32` loopbacks. They do not sit together on one VLAN. `.0` is a usable loopback here. It is not a reserved network number.
+
+**What one of those nodes contains.** Rack 1, server 1 is `10.64.0.1`. That single address is one of the 2,000. The other addresses associated with it are separate blocks:
+
+```text
+Rack 1, server 1
+
+node address          pod block for this node only          Service block (the whole cluster)
+[ 10.64.0.1/32 ]      [ 10.80.0.0 – 10.80.0.255 ]           [ 10.65.0.0 – 10.65.255.255 ]
+  1 of 2,000            up to 110 pods                        ClusterIPs, shared by every node
+
+BMC, different network: 172.20.0.11 on the rack OOB /26
+```
+
+| Block | Example | How many | Where it lives |
+| --- | --- | --- | --- |
+| Node | `10.64.0.1/32` | 1 per server. 2,000 in the cluster | On the leaf-spine network, as a route |
+| Pods | `10.80.0.0/24` | 256 addresses, of which this cluster uses at most 110 for pods. The next server gets `10.80.1.0/24`, in join order, not "the next address in the rack `/26`" | On the leaf-spine network, as one route per node |
+| Services | `10.65.0.0/16` | 65,536 ClusterIPs for Service objects. None of them are assigned to a rack or a server | Only on the node that sent the packet. The spine has no route to this block |
+| VIPs | `10.64.64.0/22` | Tens of addresses for the API, ingress, and egress | On the ingress nodes and the border, not on all 2,000 servers |
+| BMC | `172.20.0.11` | 1 per server, on `172.20.0.0/16` | The out-of-band VLAN. A different switch from the leaf |
+
+The pod `/12`, drawn the same way, is 4,096 equal `/24` blocks. The first 2,000 are nodes. The rest are spare slots for replacements.
+
+```text
+10.80.0.0/12     4,096 equal /24 blocks
+
+[n1][n2][n3] ... [n2000][ spare ]
+ /24  /24  /24        /24   2,096 blocks
+```
+
+`10.65.0.0/16` stays one block. It is not divided into 2,000 pieces.
+
+When the 2,000 nodes are virtual machines, the pod block and the Service block stay exactly these sizes. The node addresses move off `10.64.0.0/20` and onto VLAN subnets. That split, using the `/18` from the calculator link, is in [VLAN blocks that add up to 2,000 VMs](03-virtual-nodes.md#vlan-blocks-that-add-up-to-2000-vms).
+
 ### IPv6, if you turn on dual-stack
 
 Enable dual-stack when the cluster is created. Adding IPv6 later is, in practice, a new cluster.

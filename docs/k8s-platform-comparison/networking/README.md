@@ -1,14 +1,17 @@
 # Networking
 
-Read these in order. The first page defines the words. The second page is the bare-metal design, with the rack counts and the address numbers. The third page is the same cluster when each node is a virtual machine.
+Read these in order. The first page defines the words. The second page is the bare-metal design, with the rack counts and the address numbers. The third page is the same cluster when each node is a virtual machine. The fourth page is the Cluster API manifest for those virtual machines on Nutanix. The fifth page is the same cluster as the single topology `Cluster` that NKP applies through CAREN.
 
 | Read | Page |
 | --- | --- |
 | VLAN, VXLAN, Geneve, leaf-spine, BGP, and slash sizes | [01-data-center-concepts.md](01-data-center-concepts.md) |
 | 2,000 bare-metal nodes: racks, ports, IP plan, Kubernetes settings | [02-bare-metal-2000-nodes.md](02-bare-metal-2000-nodes.md) |
 | 2,000 nodes as VMs on AHV, KVM, or EC2, and a cloud VPC | [03-virtual-nodes.md](03-virtual-nodes.md) |
+| Cluster API objects for those 2,000 VMs on Nutanix | [04-capx-2000-nodes.md](04-capx-2000-nodes.md) |
+| The same 2,000 VMs as one CAREN topology Cluster, which is what NKP applies | [05-caren-2000-nodes.md](05-caren-2000-nodes.md) |
+| How the management cluster reconciles those 2,000 machines | [06-capi-scale-2000-nodes.md](06-capi-scale-2000-nodes.md) |
 
-Short definitions of the same words are in the [glossary](../glossary.md). Videos are on the [concepts page](01-data-center-concepts.md#videos).
+Short definitions of the same words are in the [glossary](../glossary.md). Videos are on the [concepts page](01-data-center-concepts.md#videos). The address blocks that add up to 2,000 nodes, with pods and Services drawn separately, are in [the bare-metal IP plan](02-bare-metal-2000-nodes.md#how-the-blocks-add-up-to-2000-nodes) and [the VM VLAN split](03-virtual-nodes.md#vlan-blocks-that-add-up-to-2000-vms). The AHV commands that create the worker pool, and the checks that the 2,000 addresses are there, are in [Creating the worker VLAN on AHV](03-virtual-nodes.md#creating-the-worker-vlan-on-ahv).
 
 ---
 
